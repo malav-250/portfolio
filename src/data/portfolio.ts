@@ -13,17 +13,17 @@ export const heroContent = {
   headline: "Backend & Cloud",
   headlineAccent: "Engineer",
   subheadline:
-    "MS in Software Engineering @ Northeastern (3.9 GPA), graduating Dec 2026. Building production APIs, cloud infrastructure, and CI/CD pipelines. Most recently a Software Engineer Co-op at Crewasis in New York.",
+    "MS in Software Engineering @ Northeastern (3.9 GPA), December 2026. Building production APIs, cloud infrastructure, and CI/CD pipelines. Most recently a Software Engineer Co-op at Crewasis in New York.",
   stats: [
     { value: "3.9", label: "MS GPA — Northeastern" },
-    { value: "Dec '26", label: "Graduating" },
-    { value: "Jan '27", label: "Available Full-Time" },
+    { value: "Dec '26", label: "Graduation" },
+    { value: "Jan '27", label: "Available From" },
   ],
 };
 
 export const aboutContent = {
   description:
-    "I'm a Master's student at Northeastern University finishing my MS in Software Engineering (3.9 GPA), graduating December 2026. Most recently I spent five months in New York as a Software Engineer Co-op at Crewasis — writing Django APIs, optimizing PostgreSQL queries, provisioning AWS infrastructure, and shipping weekly. Before that, two internships at Tatvasoft in Ahmedabad building REST APIs in C#/ASP.NET Core, and nine months as a research assistant at Nirma University working on reinforcement learning and audio classification. I focus on backend services, cloud infrastructure, and the CI/CD that ties them together.",
+    "I'm a backend and cloud engineer. MS in Software Engineering, Northeastern University — 3.9 GPA, December 2026. Most recently I spent five months in New York as a Software Engineer Co-op at Crewasis — writing Django APIs, optimizing PostgreSQL queries, provisioning AWS infrastructure, and shipping weekly. Before that, two internships at Tatvasoft in Ahmedabad building REST APIs in C#/ASP.NET Core, and nine months as a research assistant at Nirma University working on reinforcement learning and audio classification. I focus on backend services, cloud infrastructure, and the CI/CD that ties them together.",
   highlights: [
     {
       title: "Backend Services",
