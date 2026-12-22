@@ -770,4 +770,318 @@ The structural claim, and the only one I'd defend hard: **fluent text about an a
 
 *The corrected post is [Dead-lettering without a Dead Letter Exchange](/blog/dead-letter-routing) — it now describes the architecture that exists, including what it gives up. The second instance is [The cost of three AZs](/blog/cost-of-three-azs). The repository under discussion throughout is [malav-250/distributed-task-queue](https://github.com/malav-250/distributed-task-queue); the dead-letter path is in \`src/worker/tasks/base.py\`.*`,
   },
+  {
+    slug: "a-lease-that-expires-is-not-a-lock",
+    title: "A lease that expires is not a lock",
+    subtitle:
+      "Lease ownership, stale workers, and fencing in an event-sourced agent runtime.",
+    excerpt:
+      "A lease grants time-bounded authority. It does not stop a stalled worker from continuing to execute, because a process is not something a lease system can revoke. I built the fencing path for scheduled tasks around that distinction \u2014 exclusive commitment, not exclusive execution \u2014 and this is where the guarantee holds and exactly where it stops.",
+    publishedAt: "2026-12-22",
+    readingTime: "13 min read",
+    tags: ["Distributed Systems", "Concurrency", "SQLite", "Python", "Backend"],
+    content: `## The mental model that breaks
+
+A mutex coordinates access to a critical section. When cooperating threads use the same mutex correctly, only one can hold it at a time. If the holder never releases it, other callers may remain blocked.
+
+A lease looks similar, with a timer added. You acquire ownership for thirty seconds, renew it while working, and allow another worker to take over if the ownership expires.
+
+The difference becomes important when a worker pauses rather than dies.
+
+A lease can expire while the original worker is still alive. When that worker resumes, it may continue executing code even though another worker has acquired ownership. Expiry changes authority, not execution.
+
+That distinction shaped the fencing mechanism in [my agent operations platform](/projects/agent-operations-platform). This article explains the failure I reproduced, the transactional boundary used to reject stale workers, and the external effects that remain outside that guarantee.
+
+## The stale-worker sequence
+
+The failure has five steps and no bugs in it. Every component behaves as documented.
+
+1. **Worker A acquires time-bounded ownership** of a task. The store records an owner and an expiry.
+2. **Worker A stops making progress.** A garbage-collection pause, a VM migration, a blocked event loop, an \`fsync\` on a loaded disk, a container throttled by its CPU quota. A does not know it has stopped.
+3. **The expiry passes.** Nothing is delivered to A. Expiry is a comparison against a timestamp made by whoever asks next; it is not an interrupt.
+4. **Worker B acquires replacement ownership.** From B's point of view this is correct: the previous owner's window elapsed, the task is claimable, B takes it.
+5. **Worker A resumes.** It has no idea time passed. It finishes its work and writes its result.
+
+\`\`\`mermaid
+sequenceDiagram
+  autonumber
+  participant A as Worker A
+  participant R as Protected resource
+  participant B as Worker B
+  A->>R: acquire ownership (expires at T)
+  Note over A: process pauses —<br/>GC, VM freeze, blocked loop
+  Note over R: T passes. Ownership lapses.<br/>Nothing is sent to A.
+  B->>R: acquire ownership
+  R-->>B: granted, replacement owner
+  Note over A: A resumes, still believing<br/>it owns the resource
+  A->>R: write
+  B->>R: write
+  Note over R: With no ownership check at the write,<br/>both land
+\`\`\`
+
+*Conceptual. This is the general shape of the failure, not a recording of a specific run.*
+
+Step 5 is the one people argue about, so it is worth being precise. After the window elapses, worker A is no longer authorised to act on that task. It is still capable of acting on it. Both statements are true at once, and a design that conflates them is unsafe.
+
+Martin Kleppmann describes the same failure in [How to do distributed locking](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html) (8 Feb 2016), using a garbage-collection pause as the stall: a client that pauses past its lease expiry, and does not realise it has expired, can resume and make an unsafe change. He also rules out the obvious patch of re-checking expiry immediately before the write, because the pause can land between the check and the write, and because the write itself can be delayed in the network.
+
+## Why heartbeats help, and why they aren't the answer
+
+Heartbeats are not a mistake. A renewal loop is how a long-running job legitimately keeps ownership past its initial window without the system having to guess a duration large enough for the worst case, and a failed renewal is the earliest, cheapest signal that a worker has lost its claim. In the platform, \`LeaseManager._heartbeat_loop\` renews on an interval and logs \`lease.lost\` when renewal is refused; on the scheduler path, \`Worker._renew_until_done\` extends the live claim while a handler runs and sets a flag the moment renewal fails.
+
+What a heartbeat does not do is enforce anything at the resource. **In this implementation the renewal loop is an asyncio task on the same event loop as the handler**, so a stall that blocks the loop also blocks the renewal — which is exactly the condition the controlled experiment below reproduces. That coupling is a property of this design, not of heartbeats in general: a renewal running in its own thread or process would not share it.
+
+Renewal failure is also not a single diagnosis. It can mean the loop did not get to run in time, but it can equally mean another worker took the task over, that the store was briefly unreachable, or that the clock moved. What the loop reports is that this worker no longer holds the claim, not why.
+
+Detection is usually late relative to the write it would need to prevent: the loop learns on its next tick, after the window has closed and possibly after the handler has already done something. Detection is a liveness mechanism — it reduces wasted work and makes loss observable. It is not the safety mechanism, and the implementation says so where it lives:
+
+\`\`\`python
+# src/aiadp/runtime/worker.py — _renew_until_done
+# On the first renewal that fails, the claim is gone: flag it and
+# ask the handler to stop. Requesting cancellation is a courtesy to
+# reduce wasted work -- it is not what makes the system correct,
+# and it is not proof that execution stopped.
+\`\`\`
+
+When renewal fails, the worker calls \`work.cancel()\`. That *requests* cancellation: \`CancelledError\` is delivered to the task at the next opportunity the event loop has to deliver it. It is a request, not a kill, and it fails to stop work in three distinct ways.
+
+- A handler can catch or suppress \`CancelledError\` and run to completion anyway.
+- Synchronous blocking code inside the handler delays delivery until it returns, because until then there is no opportunity to deliver.
+- Cancelling a coroutine that is waiting on a remote call ends the local wait, not the remote operation. A request the other side has already accepted may still be processed there.
+
+## What the original implementation actually did
+
+Before the fencing work, this project had a \`LeaseManager\` and a \`Worker\`, and the connection between them was weaker than the documentation claimed. The record is in the repository rather than in my memory of it: the \`Worker\` docstring at v0.1.0 carries the correction in place.
+
+\`\`\`python
+# src/aiadp/runtime/worker.py
+# Historical note: a previous version of this docstring said \`run_once()\`
+# acquired a lease named \`"scheduler:{worker_id}"\`. It never did. That
+# string existed only in the documentation; \`run_once()\` went straight
+# from an unprotected \`take_due()\` to an unconditional state write.
+\`\`\`
+
+So the first version of the problem was not subtle: there was no ownership check at the write at all. The more interesting defect was in the lease store itself — **heartbeat could resurrect an expired lease.** If nobody else had taken the resource, a stalled owner could come back, renew, and silently reclaim authority it had already lost. The fix is a single predicate, and the comment beside it explains why:
+
+\`\`\`python
+# src/aiadp/storage/sqlite/lease_store.py
+# \`lease_until > ?\` is the correction: expiry is terminal for
+# an acquisition. Without this predicate the original owner
+# could heartbeat a lapsed lease back to life whenever nobody
+# else had reclaimed it, which is not what a lease means.
+\`\`\`
+
+That predicate lives in the generic lease store, which is a separate subsystem from the scheduler fencing described below. It closes a way of *regaining* authority, which is a different defect from acting without it.
+
+I verified the stale-worker behaviour with a controlled local experiment before changing anything, and it is worth being exact about what that experiment was. It used the **real** \`SQLiteLeaseStore\` and \`LeaseManager\`, unmodified. It did **not** use the canonical \`Worker\`, and it was not a deployment of anything. The protected operation was a synthetic \`effects\` table — an \`INSERT\` standing in for a side effect — chosen because "did the effect commit" is then directly observable. The stall was a blocking \`time.sleep()\` on the event loop — a controlled simulation of an event-loop stall. An \`await asyncio.sleep()\` would not have worked, because the heartbeat task would have kept renewing happily.
+
+The recorded run, one controlled local experiment on 21 December 2026 and not a performance measurement of anything, produced this ordering:
+
+- Worker A acquired the lease and began its protected operation.
+- A blocked past expiry.
+- A resumed; the lease had lapsed.
+- Worker B acquired the lease legitimately.
+- B committed its effect.
+- **A committed its effect too**, with its dead lease id attached.
+- The \`lease.lost\` warning was logged roughly half a second *after* A's write had already landed.
+
+Two workers, two effects, one resource. The lease store had a defect of its own at the time — the resurrection bug above — but that is not what produced this result, and fixing it would not have prevented it. Expiry and reclamation both behaved the way a lease should: A's window lapsed, and B acquired legitimately. The failure is that the protected operation was never asked whether the caller still owned anything, and that gap stays open under perfectly correct lease-expiry behaviour as long as enforcement lives anywhere other than the resource.
+
+## The fix is not a better lease. It's a check at the resource.
+
+Kleppmann's explanation of fencing tokens emphasizes where the check must happen. The scheme itself is simple: every write carries a number that increases with each new acquisition, and writes whose number has gone backwards are rejected. The part worth stating plainly is who does the rejecting — in his words, it "requires the storage server to take an active role in checking tokens."
+
+A fencing token held by the client protects nothing on its own. The guarantee exists only if the resource being protected evaluates it.
+
+\`\`\`mermaid
+flowchart TB
+  subgraph caller["Checked at the caller"]
+    C1["do I still<br/>own this?"] --> C2["gap: pause, GC,<br/>network delay"]
+    C2 --> C3["write lands<br/>unconditionally"]
+  end
+  subgraph res["Checked at the resource"]
+    R1["one statement:<br/>predicate + mutation"] --> R2{"claim_id<br/>claimed_by<br/>claim_generation<br/>status<br/>claim_expires_at"}
+    R2 -->|all match| R3["1 row updated — accepted"]
+    R2 -->|any mismatch| R4["0 rows updated:<br/>refused, named reason"]
+  end
+  caller ~~~ res
+\`\`\`
+
+*Conceptual. The lower box is the shape the released implementation takes.*
+
+In this platform the increasing number is \`claim_generation\`, an integer column on the task row. It increments on every new acquisition, is **preserved** by renewal, and is not reset by release or by restart.
+
+Preserving it across renewal keeps one acquisition's identity stable while its window is extended, so a later commit can be matched against the acquisition that started the work. That is this protocol's choice rather than a universal rule — a protocol that issues a new token on renewal can be correct too, provided every holder of the superseded token is then treated as superseded.
+
+Not resetting on release is about ordering. The generation is the monotonic record of how many acquisitions a task has had, and resetting it would allow the same number to be issued twice within one database's lifetime, which makes "newer than" meaningless. A reset would not by itself resurrect an old claim here — the commit predicate also checks \`claim_id\`, a fresh identity minted per acquisition, along with the owner, the expiry and the current status — but it would remove the ordering the rest of the design reasons about.
+
+## The implementation
+
+Scheduled-task authority lives in the scheduler's own SQLite database, in the same table as the task state it protects. That co-location is the design, not an accident of file layout: the predicate and the mutation have to be in one transaction against one database, and SQLite's WAL documentation is explicit that this does not extend across files — "Transactions that involve changes against multiple ATTACHed databases are atomic for each individual database, but are not atomic across all databases as a set."
+
+Claiming is one \`BEGIN IMMEDIATE\` transaction that selects due, unclaimed-or-expired tasks and takes ownership of them in the same transaction. \`BEGIN IMMEDIATE\` matters here: SQLite's transaction documentation says it "causes the database connection to start a new write immediately, without waiting for a write statement", so the transaction is a writer from its first statement rather than upgrading partway through and risking \`SQLITE_BUSY\` mid-sequence. And since SQLite "supports multiple simultaneous read transactions … but only one simultaneous write transaction", two workers claiming at once are serialised rather than racing.
+
+The commit is the interesting half. This is the released statement, from \`_commit_sync\`:
+
+\`\`\`python
+# src/aiadp/storage/sqlite/scheduler_store.py
+cur = con.execute(
+    f"""UPDATE scheduled_tasks
+        SET {claim_set}
+            status = ?, next_attempt_at = ?,
+            retry_count = ?, last_error = ?
+        WHERE task_id = ? AND claim_id = ? AND claimed_by = ?
+          AND claim_generation = ? AND status = ?
+          AND claim_expires_at > ?""",
+    (status, next_attempt_at, retry_count, last_error,
+     claim.task_id, claim.claim_id, claim.owner_id,
+     claim.generation, ScheduledTaskStatus.PENDING.value, now_iso),
+)
+\`\`\`
+
+\`claim_set\` is not caller data. It is one of two fixed literals chosen by a boolean argument: empty, or the clause that nulls \`claim_id\`, \`claimed_by\` and \`claim_expires_at\` when the transition also releases the claim. \`claim_generation\` is deliberately not among the columns it clears.
+
+Five conditions beyond the task identity, each refusing a different mistake:
+
+| Predicate | What it refuses |
+|---|---|
+| \`claim_id = ?\` | a write authorised by a different acquisition of the same task |
+| \`claimed_by = ?\` | a write from a worker that is not the recorded owner |
+| \`claim_generation = ?\` | a write from an older acquisition after someone newer took over |
+| \`status = ?\` | a move out of a state the task is no longer in |
+| \`claim_expires_at > ?\` | a write from an acquisition whose window had elapsed as of the supplied timestamp |
+
+There is no separate ownership check anywhere above this. \`cur.rowcount\` is how the predicate reports itself: one affected row means every ownership and state condition matched, zero means at least one did not and nothing in the row changed.
+
+An affected row is not by itself a durable commitment. \`_commit_sync\` runs \`COMMIT\` before it returns an accepted result, and an exception anywhere on that path rolls the transaction back and propagates instead of reporting success — so a protected transition has happened only when the predicate matched **and** the surrounding transaction committed. Those are two separate facts, and conflating them is how a design ends up trusting a write that never landed.
+
+When \`rowcount\` is zero, \`_diagnose\` runs **inside the same transaction** and names the reason against the state the write was actually refused against — \`claim_expired\`, \`claim_lost\`, \`illegal_transition\`, or \`no_such_task\`. A rejection is never reported as a success.
+
+\`\`\`mermaid
+sequenceDiagram
+  autonumber
+  participant W as Worker
+  participant DB as scheduled_tasks (SQLite, WAL)
+  W->>DB: claim_due(owner) — BEGIN IMMEDIATE
+  Note over DB: SELECT due rows + UPDATE claim fields<br/>in one transaction
+  DB-->>W: TaskClaim(claim_id, generation=N, expires_at)
+  Note over W: handler runs, and renew_claim<br/>extends expiry with the<br/>generation unchanged
+  W->>DB: commit_transition(claim) — BEGIN IMMEDIATE
+  Note over DB: UPDATE … WHERE task_id AND claim_id<br/>AND claimed_by AND claim_generation<br/>AND status AND claim_expires_at > now
+  alt rowcount = 1
+    DB-->>W: accepted
+  else rowcount = 0
+    Note over DB: _diagnose, same transaction
+    DB-->>W: refused — claim_expired / claim_lost /<br/>illegal_transition / no_such_task
+  end
+\`\`\`
+
+Two details are easy to miss. First, **\`take_due()\` is not an authorisation path.** It returns due tasks to operators and dashboards and grants nothing: those rows carry no claim, and \`claim_due\` is the only supported way to obtain one.
+
+\`TaskClaim\` is a frozen dataclass, not an unforgeable capability — any code in the process can construct one. That is acceptable because the object is not the authority. The authority is the ownership record persisted on the task row together with the conditional predicate that compares a presented claim against it, so a fabricated claim simply fails to match and is refused like any other stale one. This is cooperative coordination inside a trusted runtime. It is not a defence against malicious code that can write to the database directly.
+
+Scoped to a single task with overlapping valid ownership windows, then: two callers of \`take_due()\` can see the same row, and exactly one caller of \`claim_due()\` ends up holding the live claim for it.
+
+Second, **the generic \`LeaseManager\` is not the authority here.** A \`Worker\` accepts one optionally, to coordinate *other* named resources a handler might touch. It does not decide which worker gets which task and has no say in whether a commit is accepted. Its own module docstring draws the line: it "is **not** the authority for scheduled-task state: the scheduler database owns task ownership and fencing generations, in the same transaction as the writes they authorize." Putting the authority there would have reintroduced the original defect in a tidier package — two databases, two transactions, one gap.
+
+## What the experiment shows
+
+[Experiment 1](https://github.com/malav-250/agent-operations-platform/blob/v0.1.0/experiments/01_expired_claims_and_stale_workers.py) runs the sequence on a temporary SQLite database with an injectable clock, so it is fast and never touches the system clock. Section A is the fencing argument end to end:
+
+\`\`\`text
+1. worker-A claims the task : generation=1
+2. worker-A stalls; its claim expires (clock advanced 11s)
+3. nobody has reclaimed yet : row_generation=1  (still A's)
+4. worker-A tries to commit : accepted=False  reason=claim_expired
+   task status unchanged    : pending
+5. worker-B claims the task : generation=2  (newer than A's 1)
+6. worker-A retries commit  : accepted=False  reason=claim_lost
+7. worker-B commits         : accepted=True
+\`\`\`
+
+Step 4 is the one I care about. A's commit is refused **before any replacement exists** — the row still carries A's own generation, and the refusal comes from \`claim_expires_at > ?\` alone. A scheme that only compared generations would have accepted that write, because at that instant nothing had moved. Expiry has to be terminal on its own.
+
+B then claims at generation 2, A's retry is refused for a different and now-accurate reason (\`claim_lost\`), and B's commit lands. The regression suite pins each of these separately rather than as one happy path:
+
+\`\`\`text
+tests/test_phase3_fencing.py
+  test_S01_stale_completion_rejected_before_anyone_reclaims
+  test_S02_stale_completion_rejected_after_B_reclaims
+  test_S06_fence_match_does_not_authorize_illegal_transition
+\`\`\`
+
+The last one is worth reading: it checks that a *valid, live* claim still cannot move a task that is already terminal.
+
+The most revealing result comes from Section C of the same experiment, because it shows the limitation rather than the feature:
+
+\`\`\`text
+external effects performed  : 2
+    - worker-A POSTed to an external API
+    - worker-B POSTed to an external API
+task-state commits accepted : A=False  B=True
+\`\`\`
+
+The two "POSTed to an external API" lines are the experiment's own labels for a synthetic effect — a recorded marker, not a request to any live service. Two such effects occurred. One protected task-state transition was accepted. The fence did its job, and the second effect still happened.
+
+## What fencing does not protect
+
+This is the boundary of the guarantee, and a reader who takes the design without it will build something unsafe.
+
+**The fence covers one row, in one SQLite database, in one transaction.** An HTTP POST, an email, a payment, a file write, a message to another system — none of them are inside that transaction, and none of them are rolled back when the commit is refused. One regression test makes this concrete with a handler that deliberately swallows \`CancelledError\`:
+
+\`\`\`text
+tests/test_phase3_fencing.py
+  test_W04_noncooperative_work_still_has_its_write_rejected
+\`\`\`
+
+The handler keeps running to completion, and the database still refuses its write. Both halves of that sentence are the point.
+
+**An expired worker is not prevented from executing code.** Nothing in this design can do that, and no amount of lease tuning changes it.
+
+**The usual mitigations are general engineering techniques, not features of this project.** An idempotency key at the receiver, so a repeated effect collapses — though that holds only as far as the receiver's own deduplication contract goes, including how long it remembers a key and what it treats as the same request. A fencing token carried into the downstream service, which works only if that service checks it. Writing the effect and its record in one atomic persistence step, so there is no window between them. These are the right tools. **This platform implements none of them for arbitrary endpoints**, and the experiment's own output says so rather than hiding it.
+
+**Expiry is compared against a sampled timestamp, not against the instant of commitment.** This narrows the guarantee, so it is worth tracing exactly. \`DurableScheduler.complete\` and \`fail\` call \`self.now()\` first and pass the result down as \`now_iso\`. \`commit_transition\` then acquires an in-process \`asyncio.Lock\`, hands off to a worker thread, opens the SQLite connection, sets \`busy_timeout=5000\`, and issues \`BEGIN IMMEDIATE\` — which may wait up to five seconds for the database write lock. Only then does the conditional \`UPDATE\` run, with \`COMMIT\` after it. The string compared against \`claim_expires_at\` was read before all of that waiting, so a claim that is live at sampling and expires during the wait can still commit.
+
+What covers that window is the rest of the predicate rather than the clock. If another worker has reclaimed the task meanwhile, \`claim_id\` and \`claim_generation\` no longer match and the write is refused as \`claim_lost\`. The case the time comparison alone would miss is the one where nobody else has taken over — so there is no competing writer.
+
+Two further clock caveats. Time comes from \`datetime.now(timezone.utc)\` through an injectable clock, so a backward wall-clock adjustment can make an elapsed claim compare as live; nothing in the implementation detects or compensates for that, and no monotonic source is consulted anywhere on this path. And generations are monotonic per task within one database file — restoring an older copy of that file is outside the model.
+
+There is no distributed consensus here, no multi-node deployment story, and no claim of exactly-once execution or universal at-least-once delivery. What is claimed is narrower and checkable: **protected task-state commitment**.
+
+## Where this generalises
+
+The principle is not about SQLite. It is: *the authority check belongs in the same atomic operation as the write it authorises, at the resource being protected.*
+
+That is why a conditional update is the natural shape. A compare-and-set — an update whose \`WHERE\` clause carries the ownership or version the caller believes it holds, applied as one operation the resource evaluates — puts the predicate and the mutation somewhere they cannot be separated. The resource is the only participant that can see the true current state at the instant of the write. It is also why re-checking "is the lock still mine?" immediately before a write is a smaller race rather than a fix.
+
+A conditional write is not automatically a fencing mechanism, though. It is fencing only if its predicate encodes the ownership contract you actually care about: the acquisition's identity and its ordering, not merely "has this row changed since I read it." A compare-and-set on a content version will reject a concurrent edit while happily accepting a stale owner who read recently.
+
+None of which means leases are broken. A lease is the right primitive for what it actually does: bounding authority in time so a dead holder cannot block the system forever, and giving a live holder a cheap way to signal it is still there. The failure is not in leases. It is in borrowing the word *lock* and inheriting an exclusion guarantee that was never granted.
+
+## Exclusive execution versus exclusive commitment
+
+**Exclusive execution** means preventing multiple workers from executing the same protected work concurrently.
+
+**Exclusive commitment** means enforcing which ownership claim may commit a protected state transition.
+
+A time-bounded lease alone does not establish either guarantee. In this implementation the scheduler enforces the second, through a conditional SQLite update that checks the claim identity, the owner, the generation, the expiry and the current task state.
+
+A stale worker may continue executing. It may even perform an external side effect. What it cannot do, under the scheduler's stated transaction and clock assumptions, is use a superseded claim — or one already expired as of the timestamp its commit is evaluated against — to commit a protected task-state transition.
+
+That is a narrower guarantee than exclusive execution, but it is one the implementation and the regression tests demonstrate.
+
+The lesson is not to avoid leases. It is to enforce ownership at the resource where correctness matters.
+
+---
+
+The implementation is public and the experiment is runnable — [agent-operations-platform v0.1.0](https://github.com/malav-250/agent-operations-platform/tree/v0.1.0), MIT licensed, standard library only:
+
+- The fencing path: [\`scheduler_store.py\`](https://github.com/malav-250/agent-operations-platform/blob/v0.1.0/src/aiadp/storage/sqlite/scheduler_store.py#L308-L375) and [\`scheduler.py\`](https://github.com/malav-250/agent-operations-platform/blob/v0.1.0/src/aiadp/infrastructure/scheduler.py)
+- The worker: [\`worker.py\`](https://github.com/malav-250/agent-operations-platform/blob/v0.1.0/src/aiadp/runtime/worker.py)
+- The regression tests: [\`test_phase3_fencing.py\`](https://github.com/malav-250/agent-operations-platform/blob/v0.1.0/tests/test_phase3_fencing.py)
+- The experiment above: [Experiment 1](https://github.com/malav-250/agent-operations-platform/blob/v0.1.0/experiments/01_expired_claims_and_stale_workers.py)
+- What is deliberately *not* wired together: [\`docs/architecture.md\`](https://github.com/malav-250/agent-operations-platform/blob/v0.1.0/docs/architecture.md)
+
+The project's own case study is [here](/projects/agent-operations-platform).`,
+  },
 ];

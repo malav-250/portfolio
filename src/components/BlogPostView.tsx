@@ -3,11 +3,41 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowLeft, ArrowRight, Clock } from "lucide-react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import type { BlogPost } from "@/data/blog";
+import MermaidDiagram from "./MermaidDiagram";
 import "highlight.js/styles/github-dark.css";
+
+// A ```mermaid fence renders as a diagram instead of a code block, reusing
+// the same component the case studies use. The `mermaid` library itself is
+// still imported dynamically inside MermaidDiagram, so a post without a
+// diagram never pulls it in. Posts with no mermaid fence are unaffected:
+// every other fence falls through to the normal <pre> path below.
+type MdNode = { type?: string; value?: string; children?: MdNode[] };
+
+function nodeText(node: MdNode | undefined): string {
+  if (!node) return "";
+  if (typeof node.value === "string") return node.value;
+  return (node.children ?? []).map(nodeText).join("");
+}
+
+const markdownComponents: Components = {
+  pre(props) {
+    const { node, children, ...rest } = props as typeof props & {
+      node?: MdNode;
+    };
+    const code = node?.children?.[0];
+    const className =
+      (code as { properties?: { className?: string[] } } | undefined)
+        ?.properties?.className ?? [];
+    if (className.includes("language-mermaid")) {
+      return <MermaidDiagram code={nodeText(code).trim()} />;
+    }
+    return <pre {...rest}>{children}</pre>;
+  },
+};
 
 // Locale and timeZone are pinned deliberately. `undefined` locale resolves to
 // the runtime's own locale, which differs between the Node server and the
@@ -85,6 +115,7 @@ export default function BlogPostView({ post }: { post: BlogPost }) {
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             rehypePlugins={[[rehypeHighlight, { detect: true, ignoreMissing: true }]]}
+            components={markdownComponents}
           >
             {post.content}
           </ReactMarkdown>
