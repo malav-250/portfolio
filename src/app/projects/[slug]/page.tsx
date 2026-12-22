@@ -15,6 +15,7 @@ export function generateStaticParams() {
 // LinkedIn / Twitter / Slack — recruiters see a real page render, not a
 // generic site icon.
 const PROJECT_OG_IMAGES: Record<string, string> = {
+  "agent-operations-platform": "/screenshots/repo-agent-ops.png",
   "distributed-task-queue": "/screenshots/task-queue.png",
   "voice-agent": "/screenshots/voice-agent.png",
   "cloud-native-app": "/screenshots/cloud-infra.png",

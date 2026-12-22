@@ -1,6 +1,23 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+
+// Mermaid renders with `useMaxWidth: true`, which makes the SVG shrink to
+// whatever the container is. For a wide diagram in a max-w-3xl article that
+// meant ~36% of natural size on desktop and ~15% on a phone -- structurally
+// correct and completely unreadable.
+//
+// Instead of shrinking without limit, stop at a readability floor and let the
+// container scroll. Below roughly 70% of natural size Mermaid's labels stop
+// being comfortably legible, so that is where shrinking stops.
+const MIN_READABLE_SCALE = 0.7;
 
 // Mermaid is dynamically imported because it's heavy (~500KB).
 // Loading it client-side only on case-study pages keeps the home page bundle clean.
@@ -15,6 +32,78 @@ export default function MermaidDiagram({ code, caption }: Props) {
   const safeId = `mermaid-${reactId.replace(/:/g, "-")}`;
   const [svg, setSvg] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [scrollable, setScrollable] = useState(false);
+
+  // Size the SVG to the larger of (what fits) and (its readability floor),
+  // never above its natural size. Small diagrams therefore still fit with no
+  // scrollbar; only genuinely oversized ones overflow, and only into their
+  // own container.
+  const fit = useCallback(() => {
+    const scroller = scrollRef.current;
+    const host = hostRef.current;
+    const el = host?.querySelector("svg");
+    if (!scroller || !el) return;
+
+    const viewBox = el.getAttribute("viewBox");
+    const natural = viewBox
+      ? parseFloat(viewBox.split(/[\s,]+/)[2])
+      : el.getBoundingClientRect().width;
+    if (!natural || Number.isNaN(natural)) return;
+
+    const cs = getComputedStyle(scroller);
+    const available =
+      scroller.clientWidth -
+      parseFloat(cs.paddingLeft || "0") -
+      parseFloat(cs.paddingRight || "0");
+
+    const width = Math.min(
+      natural,
+      Math.max(available, natural * MIN_READABLE_SCALE),
+    );
+
+    // Override Mermaid's inline `max-width` so the floor can win.
+    el.style.maxWidth = "none";
+    el.style.width = `${width}px`;
+    el.style.height = "auto";
+
+    setScrollable(scroller.scrollWidth > scroller.clientWidth + 1);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!svg) return;
+    fit();
+
+    // Re-assert the sizing on the paths that can undo it:
+    //  - a frame later, once the browser has done its first real layout;
+    //  - when webfonts land, since label metrics shift;
+    //  - if the host subtree is replaced (Mermaid re-render / fast refresh),
+    //    because a fresh SVG arrives carrying Mermaid's own inline max-width;
+    //  - on container resize.
+    const raf = requestAnimationFrame(fit);
+
+    let cancelled = false;
+    const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
+    fonts?.ready.then(() => {
+      if (!cancelled) fit();
+    });
+
+    const mo = new MutationObserver(fit);
+    if (hostRef.current) {
+      mo.observe(hostRef.current, { childList: true, subtree: false });
+    }
+
+    const ro = new ResizeObserver(fit);
+    if (scrollRef.current) ro.observe(scrollRef.current);
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      mo.disconnect();
+      ro.disconnect();
+    };
+  }, [svg, fit]);
 
   useEffect(() => {
     let cancelled = false;
@@ -72,14 +161,24 @@ export default function MermaidDiagram({ code, caption }: Props) {
 
   return (
     <figure className="my-10">
-      <div className="rounded-2xl border border-border bg-surface-light/30 backdrop-blur-sm p-6 sm:p-10 overflow-x-auto">
+      <div
+        ref={scrollRef}
+        // tabIndex makes the overflow box reachable by keyboard, so arrow
+        // keys scroll a wide diagram. Touch, mouse and trackpad already work
+        // through native overflow scrolling.
+        tabIndex={0}
+        role="group"
+        aria-label={caption ? `Diagram: ${caption}` : "Diagram"}
+        className="rounded-2xl border border-border bg-surface-light/30 backdrop-blur-sm p-6 sm:p-10 overflow-x-auto focus:outline-none focus-visible:ring-1 focus-visible:ring-accent/50"
+      >
         {error ? (
           <div className="text-sm text-amber-400/80">
             Diagram failed to render: {error}
           </div>
         ) : svg ? (
           <div
-            className="mermaid-rendered flex justify-center [&_svg]:max-w-full [&_svg]:h-auto"
+            ref={hostRef}
+            className="mermaid-rendered [&_svg]:block [&_svg]:mx-auto [&_svg]:h-auto"
             // The SVG is generated server-side by mermaid; the input is our own
             // Mermaid code from portfolio.ts (no user input).
             dangerouslySetInnerHTML={{ __html: svg }}
@@ -91,6 +190,11 @@ export default function MermaidDiagram({ code, caption }: Props) {
           </div>
         )}
       </div>
+      {scrollable && (
+        <div className="text-center text-[11px] text-text-muted mt-2 tracking-wide">
+          Scroll the diagram horizontally to see the full width &rarr;
+        </div>
+      )}
       {caption && (
         <figcaption className="text-center text-sm text-text-muted mt-4 max-w-3xl mx-auto leading-relaxed">
           {caption}

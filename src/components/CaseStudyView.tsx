@@ -118,6 +118,24 @@ export default function CaseStudyView({ project }: { project: Project }) {
               {project.description}
             </p>
 
+            {/* Reference links — source, release, docs. Tag-pinned. */}
+            {cs?.links && cs.links.length > 0 && (
+              <div className="flex flex-wrap gap-2 mt-8">
+                {cs.links.map((l) => (
+                  <a
+                    key={l.href}
+                    href={l.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-surface-light border border-border text-text-secondary hover:text-accent hover:border-accent/40 transition-colors"
+                  >
+                    {l.label}
+                    <ExternalLink size={11} />
+                  </a>
+                ))}
+              </div>
+            )}
+
             {/* Tech stack chips */}
             <div className="flex flex-wrap gap-2 mt-8">
               {project.techStack.map((tech) => (
@@ -150,6 +168,33 @@ export default function CaseStudyView({ project }: { project: Project }) {
                 code={cs.architecture.diagram}
                 caption={cs.architecture.caption}
               />
+            </Section>
+          )}
+
+          {/* Mechanisms — optional extra diagrams (sequences, before/after).
+              Absent on every pre-existing case study, so they are unchanged. */}
+          {cs?.diagrams && cs.diagrams.length > 0 && (
+            <Section
+              eyebrow="02b — Mechanisms"
+              title="The three moments that matter"
+            >
+              <div className="space-y-12">
+                {cs.diagrams.map((d, i) => (
+                  <div key={i}>
+                    <div className="flex flex-wrap items-center gap-2 mb-4">
+                      <h4 className="text-base sm:text-lg font-semibold tracking-tight">
+                        {d.title}
+                      </h4>
+                      {d.conceptual && (
+                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-full border border-border-light text-text-muted uppercase tracking-wider">
+                          Conceptual — not a runtime call graph
+                        </span>
+                      )}
+                    </div>
+                    <MermaidDiagram code={d.diagram} caption={d.caption} />
+                  </div>
+                ))}
+              </div>
             </Section>
           )}
 

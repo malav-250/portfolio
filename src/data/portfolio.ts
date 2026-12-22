@@ -60,6 +60,16 @@ export interface ProjectScreenshot {
   kind?: "dashboard" | "card" | "diagram";
 }
 
+export interface CaseStudyDiagram {
+  title: string;
+  // Mermaid source
+  diagram: string;
+  caption?: string;
+  // true => a capability/conceptual view, NOT a runtime call graph.
+  // Rendered with an explicit label so it can't be misread as one.
+  conceptual?: boolean;
+}
+
 export interface CaseStudy {
   // Reading time estimate ("4 min read")
   readingTime?: string;
@@ -68,6 +78,12 @@ export interface CaseStudy {
     diagram: string;
     caption?: string;
   };
+  // Optional extra diagrams (sequences, before/after). Omitted by every
+  // pre-existing case study, so they render exactly as before.
+  diagrams?: CaseStudyDiagram[];
+  // Optional reference links (source, release, docs). Prefer tag-pinned
+  // URLs so a reader lands on the exact revision the page describes.
+  links?: { label: string; href: string }[];
   // Deeper problem framing for the detail page
   problemDeep: string;
   // The interesting technical decisions, each with its trade-off
@@ -98,7 +114,214 @@ export interface Project {
 }
 
 export const projects: Project[] = [
-  // ── FEATURED ─────────────────────────────────────────────────
+  {
+    id: "agent-operations-platform",
+    title: "Event-Sourced AI Agent Operations Platform",
+    subtitle:
+      "Reliable event processing, fenced task execution, and policy-governed AI agent deployments.",
+    description:
+      "A reference implementation of the reliability substrate an AI agent platform needs underneath it: durable event persistence with schema validation before append, per-handler completion tracking, targeted failure recovery, generation-fenced task claims, and policy-gated deployment promotion with SHA-256 evidence verification. Python and SQLite, standard library only.",
+    problem:
+      "Agent platforms fail quietly. A handler raises, a shared cursor has already moved past the event, and ordinary replay never offers that work again — the record is still on disk, but nothing will re-run it. Scheduled work has the mirror problem: a worker whose claim has expired is not stopped, and if nothing re-checks ownership at the moment of the write, its stale result lands anyway.",
+    solution:
+      "Make the dangerous moments explicit and testable. Validate registered schemas before the durable append, record completion per handler rather than per consumer group, re-drive exactly one event into exactly one handler, and check claim identity, generation and expiry inside the same SQLite transaction that performs the protected task-state write. Four reproducible experiments demonstrate the failure modes rather than asserting them.",
+    impact: [
+      "237 regression tests passing on Python 3.11 and 3.12 in CI.",
+      "43 registered event schemas with validation before durable append.",
+      "4 reproducible engineering experiments.",
+      "Zero third-party runtime dependencies.",
+      "10 demonstrations verified locally; CI runs a demonstration smoke test plus all four experiments.",
+      "126 Python files in the package, including 22 package initializers.",
+      "MIT-licensed public v0.1.0 release.",
+    ],
+    techStack: [
+      "Python",
+      "asyncio",
+      "SQLite WAL",
+      "Event Sourcing",
+      "AI Infrastructure",
+      "Distributed Systems",
+    ],
+    categories: ["backend", "ai"],
+    github: "https://github.com/malav-250/agent-operations-platform",
+    featured: true,
+    caseStudy: {
+      readingTime: "12 min read",
+      links: [
+        { label: "Source — v0.1.0", href: "https://github.com/malav-250/agent-operations-platform/tree/v0.1.0" },
+        { label: "Release — v0.1.0 (MIT)", href: "https://github.com/malav-250/agent-operations-platform/releases/tag/v0.1.0" },
+        { label: "Architecture docs", href: "https://github.com/malav-250/agent-operations-platform/blob/v0.1.0/docs/architecture.md" },
+        { label: "Operations runbook", href: "https://github.com/malav-250/agent-operations-platform/blob/v0.1.0/docs/operations.md" },
+        { label: "Experiments", href: "https://github.com/malav-250/agent-operations-platform/tree/v0.1.0/experiments" },
+        { label: "Test suite", href: "https://github.com/malav-250/agent-operations-platform/tree/v0.1.0/tests" },
+      ],
+      problemDeep:
+        "This is a reference implementation, not a production system. It runs on SQLite-backed persistence with simulated agent workloads, and it exists to explore one question: what does an AI agent platform need underneath it before anyone should trust it with real work?\n\nThe interesting failures in event-driven systems are not the loud ones. In the original implementation that preceded this release, a handler would raise an exception, the consumer group's shared high-watermark cursor would already have advanced past that offset, and from then on ordinary replay skipped it. The released v0.1.0 implementation does not behave that way — it is what replaced it. Nothing was deleted — the event is still in the durable log, and the failure is recorded in the dead-letter queue — but no routine mechanism will ever hand that event back to the handler that failed it. The work is unreachable rather than lost, which is worse in one specific way: every dashboard says the pipeline is healthy.\n\nScheduled work fails in the mirror image. A lease expires while a worker is still running. The worker is not paused, killed, or notified. If the write path checks ownership *before* doing the work instead of *at* the write, the stale result commits over a newer owner's state. The fix is not a better lock — it is moving the ownership check inside the transaction that performs the protected write.\n\nEverything below was built to make those two moments explicit, and then to demonstrate them with experiments anyone can re-run from the repository.",
+      architecture: {
+        diagram: `flowchart TB
+  P["Publisher"] --> V{"Schema registry<br/>43 topics"}
+  V -->|"invalid, or<br/>unregistered + strict"| REJ["Rejected<br/>before append"]
+  V -->|"valid, or<br/>unregistered + permissive"| LOG
+  LOG[("SQLite event log · WAL")] --> BUS["Durable event bus"]
+  LOG -->|"replay"| BUS
+  LOG -->|"invalid historical<br/>record"| QR[("Quarantine")]
+  BUS --> H["Handlers<br/>serialized per handler"]
+  H --> COMP[("Per-handler<br/>completion records")]
+  H -->|"raises"| DLQ[("Dead-letter queue")]
+  DLQ --> RA["Targeted recovery<br/>one event, one handler"]
+  RA --> BUS
+  BUS -.->|"events"| SCH
+  BUS -.->|"events"| GOV
+
+  subgraph SCH["Scheduler — one SQLite transaction"]
+    CL["claim_due<br/>BEGIN IMMEDIATE"] --> TASK[("scheduled_tasks<br/>claim · owner · generation<br/>expiry · status")]
+    CM["commit_transition<br/>BEGIN IMMEDIATE"] --> TASK
+  end
+
+  subgraph GOV["Governance"]
+    POL["Policy engine"] --> AUTH["Promotion<br/>authorization"]
+    APPR["Scoped approvals"] --> AUTH
+    EVD[("SHA-256 evidence")] --> AUTH
+    AUTH --> FSM["Deployment FSM<br/>+ canary"]
+  end`,
+        caption:
+          "Actual subsystem boundaries. Solid arrows are real call or data paths; dotted arrows indicate that the scheduler and governance subsystems publish and consume events through the same bus. Note that live publish, replay, dead-lettering, quarantine and targeted recovery are four distinct paths into delivery — quarantine is reached only by replay of an invalid historical record, not by a live handler failure.",
+      },
+      diagrams: [
+        {
+          title: "Validation happens before the durable append",
+          diagram: `sequenceDiagram
+  autonumber
+  participant C as Caller
+  participant B as Durable bus
+  participant R as Schema registry
+  participant L as SQLite event log
+  C->>B: publish(envelope)
+  B->>R: validate(topic, payload)
+  alt registered schema, payload invalid
+    R-->>B: SchemaValidationError
+    B-->>C: raises — log unchanged
+  else unregistered topic, strict_schema=True
+    R-->>B: rejected
+    B-->>C: raises — log unchanged
+  else unregistered topic, permissive (default)
+    R-->>B: allowed
+    B->>L: append
+  else registered schema, payload valid
+    R-->>B: ok
+    B->>L: append
+  end`,
+          caption:
+            "Validation precedes persistence, so a registered event that fails its schema never reaches the log. The default configuration is permissive: a topic with no registered schema is accepted. Strict mode rejects it. An invalid record already on disk is handled separately — on replay it is quarantined and replay continues.",
+        },
+        {
+          title: "The cursor gap, and what replaced it",
+          diagram: `sequenceDiagram
+  autonumber
+  participant L as Event log
+  participant G as Group cursor
+  participant H as Handler
+  Note over L,H: Before — one shared high-watermark cursor
+  L->>H: offset 1
+  H--xL: raises
+  L->>H: offset 2
+  H-->>L: ok
+  G->>G: cursor advances to 2
+  Note over L,G: offset 1 is still in the log and in the DLQ,<br/>but replay from the cursor will never offer it again
+  Note over L,H: After — completion recorded per handler
+  L->>H: offset 1
+  H--xL: raises — no completion record written
+  L->>H: offset 2
+  H-->>L: ok — completion record written for offset 2
+  Note over L,H: offset 1 has no completion for this handler,<br/>so targeted recovery can re-drive exactly it`,
+          caption:
+            "“Before” is the original implementation that preceded this release; “after” is the released v0.1.0. The event was never deleted — advancing a shared cursor past a failed offset simply made it unreachable by ordinary replay. Per-handler completion records make the gap addressable, and targeted recovery re-drives one event into one handler. The cost is real: one completion row per handler per event instead of one cursor per group. Handler effects and completion records are not committed atomically. A crash after an effect succeeds but before completion is recorded can cause that effect to be repeated during recovery. The implementation does not guarantee exactly-once execution or universal at-least-once delivery.",
+        },
+        {
+          title: "An expired claim cannot commit",
+          diagram: `sequenceDiagram
+  autonumber
+  participant A as Worker A
+  participant DB as scheduled_tasks (SQLite)
+  participant B as Worker B
+  A->>DB: claim_due() — BEGIN IMMEDIATE
+  DB-->>A: claim_id=c1, generation=1, expires=T
+  Note over A: A keeps running past T.<br/>Nothing stops its execution.
+  A->>DB: commit_transition(claim c1, gen 1)
+  Note over DB: WHERE task_id AND claim_id AND claimed_by<br/>AND claim_generation AND status<br/>AND claim_expires_at > now
+  DB-->>A: refused — CLAIM_EXPIRED
+  B->>DB: claim_due() — BEGIN IMMEDIATE
+  DB-->>B: claim_id=c2, generation=2
+  A->>DB: retry commit (claim c1, gen 1)
+  DB-->>A: refused — CLAIM_LOST
+  B->>DB: commit_transition(claim c2, gen 2)
+  DB-->>B: committed`,
+          caption:
+            "The predicate and the mutation are the same statement inside one BEGIN IMMEDIATE transaction, so no stale write can slip between an ownership check and the update it was meant to authorize. Expiry is terminal: A is refused at the first attempt, before B has claimed anything. A replacement claim receives a newer generation, and a stale generation is refused as CLAIM_LOST. What this protects is task-state commitment — not execution. Worker A may still be running code and producing external effects the database cannot see.",
+        },
+      ],
+      decisions: [
+        {
+          title: "Validate before the durable append, not after",
+          body: "Validation runs against the schema registry before anything is written, so a registered event with an invalid payload is rejected and the log is unchanged. The honest caveat is the default: topics with no registered schema are accepted in permissive mode and only rejected when strict mode is enabled. That means \"every event is validated\" would be false — 43 topics are registered, and anything outside that set passes unless you opt in. An invalid record that is already on disk is a different problem: during replay it is quarantined with its offset, digest and error, and replay continues rather than halting.",
+        },
+        {
+          title: "Per-handler completion records instead of a shared cursor",
+          body: "A single high-watermark cursor per consumer group cannot express \"handler A finished this, handler B did not.\" Once it advances past a failed offset, that offset is unreachable by replay even though the event is still durable and the failure is in the DLQ. Recording completion per handler makes the gap addressable. The cost is storage and write amplification — a row per handler per event — and a handler's effect and its completion record are not committed atomically, so a crash between the two can cause the effect to be repeated during recovery.",
+        },
+        {
+          title: "Targeted redrive instead of blanket replay",
+          body: "Re-running a failed event by replaying the log re-delivers it to every matching subscriber, which turns one recovery into N side effects. Targeted recovery re-drives exactly one event into exactly one handler, through the existing serialized worker and the existing durable record — no second log entry. It needs its own attempt store, and the attempt is re-checked for completion at execution time rather than at request time, because an attempt can sit queued while another path completes the same work.",
+        },
+        {
+          title: "Claim expiry is terminal, and fencing happens at the protected write",
+          body: "Scheduled-task authority lives in the scheduler's own SQLite table, not in the generic lease manager. The UPDATE that performs a task-state transition carries claim_id, owner, generation, expiry and the legal source status in its WHERE clause, inside BEGIN IMMEDIATE. An expired claim is refused immediately — before any replacement exists — and a replacement claim gets a higher generation, so a stale worker's retry is refused as CLAIM_LOST rather than silently overwriting. The guarantee is precise and narrow: protected task-state commitment. It is not exclusive execution. An expired worker can still run code and call external services.",
+        },
+        {
+          title: "Deployment legality and authorization are separate checks",
+          body: "The deployment state machine answers whether a transition is structurally legal. It does not answer whether it is permitted. Promotion goes through a separate authorization path that consults the policy engine, checks for open approval requests scoped to the target environment, treats a rejected approval as a denial rather than a missing one, evaluates the rollout, and verifies the evidence bundle. Policy may legitimately authorize a promotion with no human in the loop — approval is required where policy says it is, not universally. Trust and coordination here are local: a single process, an in-repo policy definition, and no external identity provider.",
+        },
+        {
+          title: "SHA-256 evidence integrity, deliberately not signatures",
+          body: "Each evidence artifact is canonically serialized and hashed, and a bundle digest binds the promotion's identity fields to its evidence manifest. Verification recomputes the digests and compares against the expected values, so an evidence artifact swapped after the fact produces a digest mismatch, and a removed approval surfaces as missing evidence. This is integrity verification of evidence against expected SHA-256 digests, and nothing more. There are no signatures, no key management and no external authority, so an actor who can rewrite both the evidence and the expected digests is outside the guarantee by construction.",
+        },
+        {
+          title: "Deterministic seeded simulation, with the limits measured",
+          body: "Agent scenarios run against a seeded mock LLM, so the same (scenario, agent version, seed) reproduces a semantically equal transcript: identical per-turn inputs and outputs, token counts, invariant verdicts, score and event ordering. It is explicitly not a byte-identical run record. Experiment J measured this across three same-seed repetitions: the semantic transcript compared equal, canonical bytes of the full run differed, and masking the seven declared non-deterministic fields — run_id, trace_id, started_at, ended_at, and per-turn timestamp, latency_ms and invocation_id — made them equal again. All sixteen differing leaf paths fell inside those seven fields. The OpenAI adapter in the tree is a documented stub whose complete() raises NotImplementedError; there is no live model integration.",
+        },
+      ],
+      outcomes: [
+        "237 regression tests, passing on Python 3.11 and 3.12 in GitHub Actions against the released commit.",
+        "43 registered event schemas across 43 distinct topics, validated before durable append.",
+        "Experiment 1 — expired claims and stale workers: a stale commit is refused as CLAIM_EXPIRED before any replacement claim exists; the replacement claims at generation 2; the stale worker's retry is then refused as CLAIM_LOST; two external effects occurred but only one commit was accepted.",
+        "Experiment 2 — completion tracking and recovery: after a handler failure followed by later successes, the healthy handler has no outstanding work while the failing handler still shows its missed stage, with all events still present in the log.",
+        "Experiment 3 — validation before persistence: an invalid publish raises with the log count unchanged; a seeded invalid record is quarantined on replay and replay continues. The quarantine row stores offset, digest, error and schema version — and no payload values.",
+        "Experiment 4 — governed promotion: five distinct outcomes, one accepted promotion and four refusals (policy blocked, pending approval, subject mismatch, evidence verification failed), each refusal producing zero promotion events.",
+        "10 demonstrations verified locally. CI runs a demonstration smoke test and all four experiments — not all ten demos.",
+        "126 Python files in the package, including 22 package initializers; 104 modules excluding them.",
+        "Zero third-party runtime dependencies, confirmed by an offline wheel install into a clean virtual environment resolving no dependencies.",
+        "Deterministic concurrency testing, demonstrated by a real failure: a recovery test passed locally in the full suite but failed in CI on both Python versions. The invariant held — the completion re-check at execution time was correct — but the test never guaranteed the completion record was written before the worker reached that check. Adding an explicit barrier, rather than a sleep, took it from 0/15 to 30/30 in isolation and green in CI.",
+        "MIT-licensed public v0.1.0 release.",
+      ],
+      nextSteps: [
+        "Event processing and governance coordination assume a single process. The bus, its serialized workers and the governance path are not designed for multiple concurrent application processes.",
+        "Scheduled-task claims are the exception: claim acquisition and the protected state transition are atomic in SQLite under BEGIN IMMEDIATE, so task-state commitment is safe against a concurrent claimant.",
+        "Handler execution is not fenced across processes. A worker whose claim has expired may still run code and produce external effects; only its task-state write is refused.",
+        "There is no distributed consensus and no multi-node deployment story. SQLite is the persistence boundary, and cross-database write atomicity under WAL is not available via ATTACH, which constrains how lease and task state can be co-located.",
+        "Agent workloads are simulated against a seeded mock. Integrating a real model provider would reintroduce latency, cost and non-determinism that none of the current evidence accounts for.",
+        "Scalability is unproven. There are no throughput, latency or availability measurements, because none were taken.",
+      ],
+      screenshots: [
+        {
+          src: "/screenshots/repo-agent-ops.png",
+          alt: "GitHub repository page for malav-250/agent-operations-platform",
+          caption:
+            "Source: github.com/malav-250/agent-operations-platform — released as v0.1.0 under the MIT License. Architecture and operations documentation, all four experiments, and the full test suite are in the repository.",
+          kind: "card",
+        },
+      ],
+    },
+  },
   {
     id: "distributed-task-queue",
     title: "Distributed Task Queue",
@@ -198,99 +421,7 @@ export const projects: Project[] = [
       ],
     },
   },
-  {
-    id: "voice-agent",
-    title: "Real-Time AI Voice Agent",
-    subtitle: "Sub-Second Phone Conversations — Streaming STT + LLM + TTS",
-    description:
-      "Production voice agent that handles real phone calls with sub-second response latency. Composes Deepgram STT/TTS with an LLM router into a streaming pipeline so the agent starts replying before the caller has finished speaking.",
-    problem:
-      "Real-time voice AI lives or dies on latency: every 200ms past a turn-taking threshold feels like an awkward pause. Naive STT → LLM → TTS pipelines serialize three slow systems and blow the budget on the first sentence.",
-    solution:
-      "Built a streaming pipeline over Twilio Media Streams (bidirectional WebSocket audio): Deepgram's STT emits partial transcripts as the caller speaks, an interrupt-aware router commits to a response once the utterance stabilizes, and TTS chunks stream back as the LLM token-streams. Barge-in support lets the user cut the agent off mid-sentence — the router drops in-flight TTS and resets to listening.",
-    impact: [
-      "Sub-second perceived latency via end-to-end streaming (no full STT→LLM→TTS wait)",
-      "Barge-in support — caller can interrupt the agent mid-sentence",
-      "Interrupt-aware router discards stale partial transcripts",
-      "Twilio Media Streams + WebSocket for full-duplex audio",
-    ],
-    techStack: [
-      "Python",
-      "Deepgram",
-      "Twilio Media Streams",
-      "WebSocket",
-      "LLM",
-      "Streaming",
-    ],
-    categories: ["ai", "backend"],
-    github: "https://github.com/malav-250/deepgram-voice-agent",
-    featured: true,
-    caseStudy: {
-      readingTime: "4 min read",
-      problemDeep:
-        "Real-time voice AI lives or dies on perceived latency. Human turn-taking happens around 200ms; anything past 500ms feels awkward. A naive STT → LLM → TTS pipeline serializes three slow systems — each waits for the previous to finish — so the user hears a multi-second pause after every utterance. The voice agent needs to start replying before the caller has even finished speaking.",
-      architecture: {
-        diagram: `flowchart LR
-    Phone["Phone Caller"]
-    TW["Twilio<br/>Media Streams"]
-    Server["FastAPI<br/>WebSocket Server"]
-    STT["Deepgram STT<br/>(streaming)"]
-    Router["Interrupt-Aware<br/>Router"]
-    LLM["LLM<br/>(token stream)"]
-    TTS["Deepgram TTS<br/>(streaming)"]
-
-    Phone <-->|"audio"| TW
-    TW <-->|"WebSocket<br/>bidirectional"| Server
-    Server -->|"caller chunks"| STT
-    STT -->|"partial<br/>transcripts"| Router
-    Router -->|"stable<br/>utterance"| LLM
-    LLM -->|"streaming<br/>tokens"| TTS
-    TTS -->|"audio chunks"| Server
-    Router -.->|"barge-in:<br/>drop in-flight"| TTS`,
-        caption:
-          "Audio streams in both directions over a single WebSocket. STT emits partial transcripts continuously; the router decides when the utterance is stable enough to commit to an LLM call. TTS chunks start playing as the LLM token-streams.",
-      },
-      decisions: [
-        {
-          title: "Stream everything, never wait",
-          body: "Deepgram's STT emits partial transcripts every ~100ms. The LLM emits tokens as they're generated. TTS speaks chunks as they arrive. Every stage starts producing output before the previous stage finishes — total perceived latency becomes the latency of the *slowest single chunk*, not the sum of all stages.",
-        },
-        {
-          title: "Interrupt-aware router for utterance commitment",
-          body: "When does the caller actually mean 'go'? Pause detection is fragile (some people speak slowly, some don't pause). The router watches for transcript stability — when the last N partial transcripts agree on the same text, the utterance is committed and sent to the LLM. If the caller resumes speaking mid-commit, the in-flight LLM call is cancelled.",
-        },
-        {
-          title: "Barge-in support",
-          body: "When the agent is mid-sentence and the caller starts talking, the agent has to stop. The router detects new STT input, sends a cancellation signal to the LLM, and immediately drops the in-flight TTS audio buffer. This is the single biggest UX difference between a 'voice AI demo' and something a real customer would tolerate.",
-        },
-        {
-          title: "Twilio Media Streams over WebRTC",
-          body: "WebRTC would give lower latency but requires JS in a browser. Twilio Media Streams works over the public switched telephone network — any phone, anywhere, no app required. The latency hit (~80-150ms round-trip over the carrier network) is acceptable for the use case (customer service, scheduling, lead qualification).",
-        },
-      ],
-      outcomes: [
-        "End-to-end perceived latency well under 1 second on a real phone call",
-        "Barge-in works reliably — caller can cut the agent off and the agent immediately yields",
-        "Interrupt-aware router prevents 'commit and regret' loops when speech is hesitant",
-        "Single FastAPI service handles the entire bidirectional audio pipeline",
-      ],
-      nextSteps: [
-        "Add an eval harness: scripted dialogues + measured turn-taking latency + transcript accuracy",
-        "Add a tool-calling layer (e.g. lookup calendar, book appointment) with structured-output validation",
-        "Persist conversation transcripts + audio for offline review",
-        "Test fallback paths: STT timeout, LLM provider outage, TTS quota exceeded",
-      ],
-      screenshots: [
-        {
-          src: "/screenshots/repo-voice-agent.png",
-          alt: "GitHub repository preview for deepgram-voice-agent",
-          caption: "Source repo on GitHub — streaming pipeline over Twilio Media Streams",
-          kind: "card",
-        },
-      ],
-    },
-  },
-  {
+{
     id: "cloud-native-app",
     title: "Resilient Cloud Deployment Platform",
     subtitle: "Full AWS Stack — Terraform IaC, Multi-AZ, Blue-Green CI/CD",
@@ -421,7 +552,99 @@ export const projects: Project[] = [
       ],
     },
   },
-  {
+{
+    id: "voice-agent",
+    title: "Real-Time AI Voice Agent",
+    subtitle: "Sub-Second Phone Conversations — Streaming STT + LLM + TTS",
+    description:
+      "Production voice agent that handles real phone calls with sub-second response latency. Composes Deepgram STT/TTS with an LLM router into a streaming pipeline so the agent starts replying before the caller has finished speaking.",
+    problem:
+      "Real-time voice AI lives or dies on latency: every 200ms past a turn-taking threshold feels like an awkward pause. Naive STT → LLM → TTS pipelines serialize three slow systems and blow the budget on the first sentence.",
+    solution:
+      "Built a streaming pipeline over Twilio Media Streams (bidirectional WebSocket audio): Deepgram's STT emits partial transcripts as the caller speaks, an interrupt-aware router commits to a response once the utterance stabilizes, and TTS chunks stream back as the LLM token-streams. Barge-in support lets the user cut the agent off mid-sentence — the router drops in-flight TTS and resets to listening.",
+    impact: [
+      "Sub-second perceived latency via end-to-end streaming (no full STT→LLM→TTS wait)",
+      "Barge-in support — caller can interrupt the agent mid-sentence",
+      "Interrupt-aware router discards stale partial transcripts",
+      "Twilio Media Streams + WebSocket for full-duplex audio",
+    ],
+    techStack: [
+      "Python",
+      "Deepgram",
+      "Twilio Media Streams",
+      "WebSocket",
+      "LLM",
+      "Streaming",
+    ],
+    categories: ["ai", "backend"],
+    github: "https://github.com/malav-250/deepgram-voice-agent",
+    featured: true,
+    caseStudy: {
+      readingTime: "4 min read",
+      problemDeep:
+        "Real-time voice AI lives or dies on perceived latency. Human turn-taking happens around 200ms; anything past 500ms feels awkward. A naive STT → LLM → TTS pipeline serializes three slow systems — each waits for the previous to finish — so the user hears a multi-second pause after every utterance. The voice agent needs to start replying before the caller has even finished speaking.",
+      architecture: {
+        diagram: `flowchart LR
+    Phone["Phone Caller"]
+    TW["Twilio<br/>Media Streams"]
+    Server["FastAPI<br/>WebSocket Server"]
+    STT["Deepgram STT<br/>(streaming)"]
+    Router["Interrupt-Aware<br/>Router"]
+    LLM["LLM<br/>(token stream)"]
+    TTS["Deepgram TTS<br/>(streaming)"]
+
+    Phone <-->|"audio"| TW
+    TW <-->|"WebSocket<br/>bidirectional"| Server
+    Server -->|"caller chunks"| STT
+    STT -->|"partial<br/>transcripts"| Router
+    Router -->|"stable<br/>utterance"| LLM
+    LLM -->|"streaming<br/>tokens"| TTS
+    TTS -->|"audio chunks"| Server
+    Router -.->|"barge-in:<br/>drop in-flight"| TTS`,
+        caption:
+          "Audio streams in both directions over a single WebSocket. STT emits partial transcripts continuously; the router decides when the utterance is stable enough to commit to an LLM call. TTS chunks start playing as the LLM token-streams.",
+      },
+      decisions: [
+        {
+          title: "Stream everything, never wait",
+          body: "Deepgram's STT emits partial transcripts every ~100ms. The LLM emits tokens as they're generated. TTS speaks chunks as they arrive. Every stage starts producing output before the previous stage finishes — total perceived latency becomes the latency of the *slowest single chunk*, not the sum of all stages.",
+        },
+        {
+          title: "Interrupt-aware router for utterance commitment",
+          body: "When does the caller actually mean 'go'? Pause detection is fragile (some people speak slowly, some don't pause). The router watches for transcript stability — when the last N partial transcripts agree on the same text, the utterance is committed and sent to the LLM. If the caller resumes speaking mid-commit, the in-flight LLM call is cancelled.",
+        },
+        {
+          title: "Barge-in support",
+          body: "When the agent is mid-sentence and the caller starts talking, the agent has to stop. The router detects new STT input, sends a cancellation signal to the LLM, and immediately drops the in-flight TTS audio buffer. This is the single biggest UX difference between a 'voice AI demo' and something a real customer would tolerate.",
+        },
+        {
+          title: "Twilio Media Streams over WebRTC",
+          body: "WebRTC would give lower latency but requires JS in a browser. Twilio Media Streams works over the public switched telephone network — any phone, anywhere, no app required. The latency hit (~80-150ms round-trip over the carrier network) is acceptable for the use case (customer service, scheduling, lead qualification).",
+        },
+      ],
+      outcomes: [
+        "End-to-end perceived latency well under 1 second on a real phone call",
+        "Barge-in works reliably — caller can cut the agent off and the agent immediately yields",
+        "Interrupt-aware router prevents 'commit and regret' loops when speech is hesitant",
+        "Single FastAPI service handles the entire bidirectional audio pipeline",
+      ],
+      nextSteps: [
+        "Add an eval harness: scripted dialogues + measured turn-taking latency + transcript accuracy",
+        "Add a tool-calling layer (e.g. lookup calendar, book appointment) with structured-output validation",
+        "Persist conversation transcripts + audio for offline review",
+        "Test fallback paths: STT timeout, LLM provider outage, TTS quota exceeded",
+      ],
+      screenshots: [
+        {
+          src: "/screenshots/repo-voice-agent.png",
+          alt: "GitHub repository preview for deepgram-voice-agent",
+          caption: "Source repo on GitHub — streaming pipeline over Twilio Media Streams",
+          kind: "card",
+        },
+      ],
+    },
+  },
+{
     id: "transportation-platform",
     title: "Vehicle Rental Microservices Platform",
     subtitle: "Spring Boot — Concurrent Booking with Transactional Locks",
@@ -449,9 +672,7 @@ export const projects: Project[] = [
     github: "https://github.com/malav-250/transportation-platform",
     featured: true,
   },
-
-  // ── OTHER PROJECTS ───────────────────────────────────────────
-  {
+{
     id: "distributed-training-infra",
     title: "Distributed Training Infrastructure",
     subtitle: "Multi-GPU Pipeline — PyTorch DDP, HDF5, ETL",
@@ -478,9 +699,7 @@ export const projects: Project[] = [
     github: "https://github.com/malav-250/distributed-training-pipeline",
     featured: false,
   },
-
-  // ── HACKATHONS ──────────────────────────────────────────────────
-  {
+{
     id: "rare-disease-hackathon",
     title: "RareSense — Rare Disease Diagnostic Tool",
     subtitle: "Harvard Rare Disease Hackathon 2025",
@@ -508,7 +727,7 @@ export const projects: Project[] = [
     featured: false,
     badge: "Hackathon Winner",
   },
-  {
+{
     id: "papervet",
     title: "PaperVet — Research Paper Compliance AI",
     subtitle: "MINeD 2025 Hackathon · 3rd Place",
@@ -536,9 +755,7 @@ export const projects: Project[] = [
     featured: false,
     badge: "Hackathon Winner",
   },
-
-  // ── CREATIVE ────────────────────────────────────────────────────
-  {
+{
     id: "air-chords",
     title: "Air Chords",
     subtitle: "Vision-Based Musical Interface with Hand Gestures",
@@ -565,12 +782,7 @@ export const projects: Project[] = [
     github: "https://github.com/malav-250/Air-Chords",
     featured: false,
   },
-
-  // ── RESEARCH ────────────────────────────────────────────────────
-  // Carried out as a Research Assistant at Nirma University under
-  // Prof. Anuja Nair, Mar–Dec 2023. Neither project was published;
-  // these are research + implementation, not papers.
-  {
+{
     id: "lung-sound-detection",
     title: "Lung Sound Disease Detection",
     subtitle: "Attention over Pre-trained EfficientNet — ICBHI 2017",
@@ -599,7 +811,7 @@ export const projects: Project[] = [
     featured: false,
     badge: "Research",
   },
-  {
+{
     id: "vehicle-collision-avoidance",
     title: "Autonomous Vehicle Collision Avoidance",
     subtitle: "Reinforcement Learning in a SUMO Traffic Simulation",
