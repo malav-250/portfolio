@@ -4,16 +4,24 @@
 **Purpose of this doc:** full context transfer so a new Claude Code session can pick up
 without re-deriving anything. Read this first, then ask what to work on.
 
-**Last session ended:** Sept 18, 2026, at a clean stopping point. Three posts are
-live. Posts 1 and 2 were audited and corrected on Sept 9 (§4a, §4b); post 3,
+**Last session ended:** Dec 22, 2026, at a clean stopping point. **Four** posts
+are live. Posts 1 and 2 were audited and corrected on Sept 9 (§4a, §4b); post 3,
 shipped Sept 18, is the write-up of those corrections and the source of the two
 standing rules in §3. **§4c explains the shared pattern and is the most useful
-thing in this document.** All work verified live on content, not status codes.
+thing in this document.** Post 4 shipped Dec 22 alongside the Agent Operations
+Platform release and its case study. Git history was then rewritten to strip
+automatic AI co-author trailers — **§10**. All work verified live on content,
+not status codes.
 
-**Start here next session:** the **résumé bullets** first (the corrected wording
-is in §4a, and post 3's §06 needs a concrete before/after once that lands), then
-the **privacy work** — IP truncation or hashing, 90-day retention, a `/privacy`
-page, and deleting the Sept 9 probe row (§2a, §5a item 1). Neither is started.
+**Every commit SHA in this document was remapped on Dec 22, 2026.** The history
+rewrite in §10 changed 32 of 33 SHAs. If you are reading an older copy of this
+file, its SHAs no longer resolve; the mapping is preserved on disk (§10).
+
+**Start here next session:** the **master résumé update** — that work was paused
+mid-assessment and 17 open questions are outstanding. Then the **privacy work**
+— IP truncation or hashing, 90-day retention, a `/privacy` page, and deleting
+the Sept 9 probe row (§2a, §5a item 1). Neither is started. Post 3's §06 still
+needs a concrete before/after once the résumé revision lands.
 
 **Read before claiming anything shipped:** §6a. A successful `git push` does not
 mean deployed; the Vercel Git integration was silently disconnected for three
@@ -363,7 +371,7 @@ Each of these was a deliberate call. Reversing one needs a reason, not a default
 
 ---
 
-## 4a. The dead-letter post rewrite — Sept 9, 2026 (`4fb6bec`)
+## 4a. The dead-letter post rewrite — Sept 9, 2026 (`8160818`)
 
 Post #1 was rewritten because **its architecture did not match the repo it linked
 to.** This is the most important lesson in this document.
@@ -459,7 +467,7 @@ profile repo. Note: `resume.pdf` was **not found** in a local clone of
 
 ---
 
-## 4b. Post 2 correction — Sept 9, 2026 (`6b88f74`)
+## 4b. Post 2 correction — Sept 9, 2026 (`f3f9b68`)
 
 "The cost of three AZs" had two defects, both in the bill the post is built on.
 
@@ -502,8 +510,8 @@ Don't be fooled by it next time.
 
 | Post | Audited | What was wrong |
 |---|---|---|
-| 1 — dead-letter routing | Sept 9, 2026 (`4fb6bec`) | Fabricated mechanisms. Described a RabbitMQ DLX architecture the linked repo doesn't implement; every code block invented; the idempotency snippet inverted the real design into the exact failure it avoids. |
-| 2 — cost of three AZs | Sept 9, 2026 (`6b88f74`) | Unverified arithmetic and prices. Cross-AZ ratio inverted; seven prices with no in-page source; one had drifted. |
+| 1 — dead-letter routing | Sept 9, 2026 (`8160818`) | Fabricated mechanisms. Described a RabbitMQ DLX architecture the linked repo doesn't implement; every code block invented; the idempotency snippet inverted the real design into the exact failure it avoids. |
+| 2 — cost of three AZs | Sept 9, 2026 (`f3f9b68`) | Unverified arithmetic and prices. Cross-AZ ratio inverted; seven prices with no in-page source; one had drifted. |
 
 **Both were written in sessions where the source of truth wasn't open.** Post 1 was
 written without `distributed-task-queue` cloned locally — so plausible-looking
@@ -551,12 +559,12 @@ Cite file and line, or source and date, as you draft — not afterwards.
 2. **"The cost of three AZs"** — June 8, 2026, ~1,900 words. 2-AZ vs 3-AZ AWS line
    items, the shared-NAT-vs-per-AZ trap, ~$138/mo vs ~$187/mo comparison, when each is
    the right call, hidden costs.
-   **Both defects CORRECTED Sept 9, 2026 (`6b88f74`) — see §4b.** Current
+   **Both defects CORRECTED Sept 9, 2026 (`f3f9b68`) — see §4b.** Current
    figures: ~$140 (2 AZ) vs ~$188 (3 AZ), +$48/mo (+35%), ~$580/year. Both price
    tables carry "verified 9 September 2026" in the body. Don't refresh these
    numbers without re-running the verification and re-dating them.
 3. **"When the code is real and the description isn't"** — Sept 18, 2026, ~2,700
-   words of prose. Slug `architectural-hallucination`. Shipped `9fbec7d`.
+   words of prose. Slug `architectural-hallucination`. Shipped `a7bb4f7`.
    **This post is the correction record for posts 1 and 2**, and the source of
    the two standing rules in §3.
 
@@ -567,7 +575,7 @@ Cite file and line, or source and date, as you draft — not afterwards.
    wasn't built. Nothing executes a blog post, so nothing caught it.
 
    Section 01 carries the real grep data — 14 identifiers from the pre-rewrite
-   post (recovered via `git show 4fb6bec^:src/data/blog.ts`, not from memory),
+   post (recovered via `git show 8160818^:src/data/blog.ts`, not from memory),
    each with zero hits in the linked repo. Reproducible any time.
    Section 03 works through why each layer was structurally incapable: type
    checkers see a valid string literal; tests compare code to code; CI built a
@@ -617,7 +625,7 @@ Nothing here is started. Post 2's defects (§5, above) come first next session.
 | 7 | **README "110+ APIs shipped, 99.9% uptime"** | `malav-250/malav-250` README.md:22. Same unverified-claim class as the ones fixed in §4a. **Where did the uptime number come from?** Answer that before it stays up. |
 | 8 | **`portfolio.ts:702` "sub-500ms latency"** | Tatvasoft project. Same class, different project. |
 | 9 | **`malavgajera.com` NXDOMAIN** | See §1. Fix DNS or stop listing it. |
-| 10 | **Git history authorship** | All 19 pre-`bad2906` commits are authored `gajera.ma@northeastern.edu`, so that history is grey on `malav-250`. Rewrite deliberately, as its own task. `user.email` is already fixed going forward (`78475119+malav-250@users.noreply.github.com`, local and global) — **verify it before any commit.** |
+| 10 | **Git history authorship — CORRECTED, mostly closed** | ~~"All 19 pre-`6f87599` commits are grey on `malav-250`."~~ **That was wrong.** Those 19 commits are authored `gajera.ma@northeastern.edu`, which is linked to **`malavgajera250`** — Malav's own secondary GitHub account. They are not grey or unlinked; they resolve to a real account and show as 19 contributions in GitHub's contributors API. The repo therefore has **two** contributors, both Malav. Consolidating the two accounts into one would mean rewriting author emails on 19 commits — a separate decision, **not** approved, and deliberately declined on Dec 22, 2026. `user.email` is fixed going forward (`78475119+malav-250@users.noreply.github.com`, local and global) — **verify it before any commit.** |
 
 ---
 
@@ -646,7 +654,7 @@ confirmed at the new SHA — and then *nothing happened for fifteen minutes*. Al
 routes returned 200 while serving the old content, identical stale ETags across
 every host. Root cause: **the Vercel Git integration had silently disconnected
 after Jun 6, 2026 and gone unnoticed for three months.** Malav reconnected it and
-pushed an empty trigger commit (`7b0b3de`) to force a build.
+pushed an empty trigger commit (`c544660`) to force a build.
 
 Consequences to internalize:
 
@@ -661,7 +669,7 @@ Consequences to internalize:
    large `Age` header suggests you're looking at a long-lived cached response.
 
 A useful diagnostic worth remembering: during that outage, the suspicion was that
-deploys had been broken since June, which would have meant `f703076` (the resume
+deploys had been broken since June, which would have meant `f66f1ed` (the resume
 sync) never shipped. That was **disproved** by checking that live `/resume.pdf` is
 161,508 bytes, matching local. Test the hypothesis before reporting it.
 
@@ -807,19 +815,105 @@ Also worth knowing: outside production `config.ssl` is undefined, so
 
 ---
 
+## 10. Attribution cleanup and the Dec 22, 2026 history rewrite
+
+**What was wrong.** GitHub's contributor graph listed **`@claude`** as a third
+contributor. The cause was not authorship — Claude was never an author or a
+committer on any commit. **27 of the 33 commits carried one automatically
+generated `Co-Authored-By: Claude … <noreply@anthropic.com>` trailer**, and
+GitHub's web contributor graph credits trailer co-authors (its REST
+`/contributors` endpoint does not, which is why the API showed 2 and the graph
+showed 3).
+
+**This removed automatic Git co-author trailers only. It did not and must not
+erase the record that AI tooling was used on this project.** That record is
+load-bearing: post 3 is *about* an AI-generated architectural hallucination,
+§4a–§4c document the failure and the rules that came out of it, and a commit
+body still names Claude Code in a tools list. All of that stays. Do not treat
+this cleanup as licence to scrub tool-use documentation.
+
+### Result
+
+| | |
+|---|---|
+| Original HEAD | `74e50ba450a2cd509342d9a4e306a73ca9036e9a` |
+| Rewritten HEAD | `b025ffcf105743464f8050e4a08df9d7511316d3` |
+| Trailers removed | **exactly 27**, one per affected commit |
+| Commits | 33 before, 33 after |
+| SHAs changed | 32 (only the root `a31e738` kept its SHA) |
+| Messages changed | 27; the other 6 are byte-identical |
+| Source trees | **all 33 identical** — tree-hash sequence SHA-256 `7092deab42cae296338ae101f297eb1dcd9970298e89fb63eda06b96c1871e9c`, unchanged |
+| HEAD tree | `dec0ae8f26a855839b15e37c5c0aa26cad043b2c`, unchanged |
+| Author / committer identities and dates | **all 33 unchanged** |
+| Contributors | 2, both Malav — `malav-250` (14) and `malavgajera250` (19). See §5a item 10 |
+
+Method: `git filter-branch --msg-filter` on `refs/heads/main` only, deleting
+lines matching `^Co-Authored-By:.*<noreply@anthropic.com>$` and normalising the
+orphaned blank line. No author rewriting, no squash, no date changes.
+
+### Recovery artifacts — do not delete
+
+`C:\Users\malav\portfolio-rewrite-20261222\` holds the mirror clone
+(`portfolio-backup.git`), the bundle (`portfolio-backup.bundle`, verified), the
+old→new SHA map (`sha_mapping.tsv` / `.json`, 33 rows), the original commit
+messages and metadata, the filter script, and `README-RESTORE.txt`.
+`refs/original/refs/heads/main` in the local repo still points at `74e50ba4`.
+**Do not run `git gc` or delete `refs/original`.**
+
+Old SHA permalinks on github.com still resolve (the objects are unreferenced,
+not deleted) and those *old* pages still show the trailer. They are unreachable
+from `main`; `git merge-base --is-ancestor 4fb6bec main` fails, by design.
+
+### Preventing recurrence
+
+`.claude/settings.local.json` (project-local, gitignored via `.gitignore:41`)
+now carries:
+
+```json
+"attribution": { "commitTrailers": false }
+```
+
+Verified against Claude Code **2.1.252**, whose schema exposes
+`attribution: ["commit","pr","sessionUrl","commitTrailers"]` and marks the older
+`includeCoAuthoredBy` *"Deprecated: Use attribution instead."* **Do not use
+`includeCoAuthoredBy`.** Because `.claude/` is gitignored the setting is local
+only — it will not travel to a fresh clone, so re-apply it there.
+
+### Also completed in this stretch (Dec 2026)
+
+- **Agent Operations Platform released publicly** — `github.com/malav-250/agent-operations-platform`, MIT, tagged `v0.1.0`.
+- **Portfolio case study** — `/projects/agent-operations-platform`, now the flagship entry, first in the projects list.
+- **Blog post 4** — "A lease that expires is not a lock", slug `a-lease-that-expires-is-not-a-lock`, ~3,400 prose words, 13 min. Exclusive *execution* vs exclusive *commitment*; fencing; what fencing does not protect. Carries a disclosed limitation: the expiry predicate compares against a wall-clock timestamp sampled before the write lock, connection and `BEGIN IMMEDIATE`, and no monotonic guard exists.
+
+### Still outstanding
+
+1. **Master résumé update** — paused mid-assessment, 17 open questions.
+2. **Privacy work** (§2a, §5a item 1) — including the Sept 9, 2026 analytics probe row (`sessionId f3fc3b97-b0c4-44f5-8efc-020a9ff9a06c`, `visitorId 0b9db8f1-e087-4e26-aef0-1f5507e9f50a`), **still not deleted**.
+3. The rest of §5a, unchanged, except item 10 which is now corrected and largely closed.
+
+---
+
 ## Recent commit history
+
+Commits from `aa101f6` onward carry SHAs assigned by the Dec 22, 2026 rewrite
+(§10). Pre-rewrite SHAs are in `sha_mapping.tsv`; see §10 for the path.
 
 | Commit | What |
 |---|---|
-| `9fbec7d` | Post 3 added — "When the code is real and the description isn't"; the correction record for posts 1 and 2 (see §5) |
-| `12bac15` | CLAUDE.md — sourced-figures rule, §4b post 2 correction, §4c the shared pattern |
-| `6b88f74` | Post 2 corrected — cross-AZ ratio (1/N → (N−1)/N), db.t3.micro price moved, totals refreshed and re-sourced against the AWS Price List API, both tables dated (see §4b) |
-| `376fbe6` | Corrected the pg SSL note in CLAUDE.md; added §9 analysis |
-| `642f2fe` | CLAUDE.md — analytics layer, greppability rule, deploy verification |
-| `7b0b3de` | Empty trigger commit — forced a build after the Vercel Git reconnect |
-| `4fb6bec` | Dead-letter post rewritten to match the shipped architecture; portfolio.ts claims corrected; blog date hydration bug fixed (see §4a) |
-| `bad2906` | CLAUDE.md tracked; `.gitignore` broadened `.env*.local` → `.env*` with `!.env.example`, and `.context/` ignored |
-| `f703076` | Resume PDF synced to portfolio + GitHub profile repo (161,508 bytes both) |
-| `13cd431` | Blog post #2 + headshot reverted and files removed |
-| `7b61c9f` | Case study pages — `/projects/[slug]`, Mermaid diagrams, modal deleted |
-| `5d3ef4a` | Blog system — `/blog`, `/blog/[slug]`, first post, profile README refresh |
+| `b025ffc` | Post 4 published — "A lease that expires is not a lock"; Mermaid fences in blog posts; inline-code wrap fix; reciprocal case-study link (was `74e50ba`) |
+| `c7de5ff` | Agent Operations Platform added as the flagship portfolio case study (was `d7198db`) |
+| `0dde6cb` | Availability copy made time-robust so it stops rotting (was `d02d58b`) |
+| `31a553d` | Post 3 spec tracked (was `5c30907`) |
+| `5d8ed11` | Experience section — missing roles added, Crewasis concluded, section restructured (was `e61ae38`) |
+| `a7bb4f7` | Post 3 added — "When the code is real and the description isn't"; the correction record for posts 1 and 2 (see §5) |
+| `086582c` | CLAUDE.md — sourced-figures rule, §4b post 2 correction, §4c the shared pattern |
+| `f3f9b68` | Post 2 corrected — cross-AZ ratio (1/N → (N−1)/N), db.t3.micro price moved, totals refreshed and re-sourced against the AWS Price List API, both tables dated (see §4b) |
+| `4e91f65` | Corrected the pg SSL note in CLAUDE.md; added §9 analysis |
+| `06f132e` | CLAUDE.md — analytics layer, greppability rule, deploy verification |
+| `c544660` | Empty trigger commit — forced a build after the Vercel Git reconnect |
+| `8160818` | Dead-letter post rewritten to match the shipped architecture; portfolio.ts claims corrected; blog date hydration bug fixed (see §4a) |
+| `6f87599` | CLAUDE.md tracked; `.gitignore` broadened `.env*.local` → `.env*` with `!.env.example`, and `.context/` ignored |
+| `f66f1ed` | Resume PDF synced to portfolio + GitHub profile repo (161,508 bytes both) |
+| `2080337` | Blog post #2 + headshot reverted and files removed |
+| `7565a2f` | Case study pages — `/projects/[slug]`, Mermaid diagrams, modal deleted |
+| `b71211c` | Blog system — `/blog`, `/blog/[slug]`, first post, profile README refresh |
