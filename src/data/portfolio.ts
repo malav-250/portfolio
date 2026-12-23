@@ -13,7 +13,7 @@ export const heroContent = {
   headline: "Backend & Cloud",
   headlineAccent: "Engineer",
   subheadline:
-    "MS in Software Engineering @ Northeastern (3.9 GPA), December 2026. Building production APIs, cloud infrastructure, and CI/CD pipelines. Most recently a Software Engineer Co-op at Crewasis in New York.",
+    "MS in Software Engineering Systems @ Northeastern (3.9 GPA), December 2026. Building production APIs, cloud infrastructure, and CI/CD pipelines. Most recently a Software Engineer Co-op at Crewasis in New York.",
   stats: [
     { value: "3.9", label: "MS GPA — Northeastern" },
     { value: "Dec '26", label: "Graduation" },
@@ -23,7 +23,7 @@ export const heroContent = {
 
 export const aboutContent = {
   description:
-    "I'm a backend and cloud engineer. MS in Software Engineering, Northeastern University — 3.9 GPA, December 2026. Most recently I spent five months in New York as a Software Engineer Co-op at Crewasis — writing Django APIs, optimizing PostgreSQL queries, provisioning AWS infrastructure, and shipping weekly. Before that, two internships at Tatvasoft in Ahmedabad building REST APIs in C#/ASP.NET Core, and nine months as a research assistant at Nirma University working on reinforcement learning and audio classification. I focus on backend services, cloud infrastructure, and the CI/CD that ties them together.",
+    "I'm a backend and cloud engineer. MS in Software Engineering Systems, Northeastern University — 3.9 GPA, December 2026. Most recently I spent five months in New York as a Software Engineer Co-op at Crewasis — writing Django APIs, optimizing PostgreSQL queries, provisioning AWS infrastructure, and shipping weekly. Before that, a year at Tatvasoft in Ahmedabad building REST APIs in C#/ASP.NET Core, and nine months as a research assistant at Nirma University working on reinforcement learning and audio classification. I focus on backend services, cloud infrastructure, and the CI/CD that ties them together. I also have an open pull request to pika, the Python RabbitMQ client — a channel lifecycle and resource-cleanup fix with regression tests, addressing a maintainer-filed issue.",
   highlights: [
     {
       title: "Backend Services",
@@ -425,18 +425,19 @@ export const projects: Project[] = [
 {
     id: "cloud-native-app",
     title: "Resilient Cloud Deployment Platform",
-    subtitle: "Full AWS Stack — Terraform IaC, Multi-AZ, Blue-Green CI/CD",
+    subtitle: "Full AWS Stack — Terraform IaC, Multi-AZ, Rolling CI/CD",
     description:
-      "Production-grade cloud platform spanning 3 repositories: a FastAPI web service, Terraform IaC for the full AWS stack, and serverless Lambda functions for event-driven email verification. Designed to survive an AZ outage and ship via PR-triggered rolling deploys.",
+      "Production-grade cloud platform spanning 3 repositories: a FastAPI web service, Terraform IaC for the full AWS stack, and serverless Lambda functions for event-driven email verification. Designed to survive an AZ outage and ship via PR-triggered rolling deploys from immutable AMIs.",
     problem:
-      "Building a real production deployment surface — not a toy demo — means handling the hard parts: AZ failure, blue-green cutover, private-subnet databases, and IaC that you can hand off without a runbook.",
+      "Building a real production deployment surface — not a toy demo — means handling the hard parts: AZ failure, replacing a running fleet without dropping traffic, private-subnet databases, and IaC that you can hand off without a runbook.",
     solution:
-      "FastAPI app on custom Packer AMIs deployed to an Auto Scaling Group spread across 3 AZs behind an ALB with SSL/TLS. RDS in private subnets reachable only from the app tier. Serverless email verification: SNS triggers Lambda, which writes tokens to DynamoDB and dispatches via SendGrid. Entire stack codified in Terraform — VPC, ASG, ALB, RDS, IAM roles. GitHub Actions handles PR validation, AMI bake, and rolling replacement.",
+      "FastAPI app baked into custom Packer AMIs and deployed to an Auto Scaling Group spread across 3 AZs behind an internet-facing ALB with ACM TLS. RDS PostgreSQL sits in private subnets with no public access, reachable only from the app-tier security group. Serverless email verification: SNS triggers Lambda, which writes tokens to DynamoDB and dispatches via SendGrid. Entire stack codified in Terraform — VPC, subnets, route tables, ASG, ALB, RDS, S3, customer-managed KMS keys, Secrets Manager, and IAM. GitHub Actions gates integration tests, bakes the AMI, promotes it cross-account, and rolls the fleet via a checkpointed ASG instance refresh.",
     impact: [
       "Multi-AZ VPC across 3 zones with Auto Scaling + ALB",
       "Terraform IaC managing every resource across 3 repos",
-      "Zero-downtime CI/CD: PR validation → AMI bake → rolling deploy",
+      "CI/CD: integration tests → AMI bake → cross-account promotion → checkpointed ASG instance refresh",
       "Serverless email flow: SNS → Lambda → DynamoDB → SendGrid",
+      "Load-tested to a 10K+ daily-request target",
     ],
     techStack: [
       "AWS",
@@ -449,6 +450,9 @@ export const projects: Project[] = [
       "DynamoDB",
       "RDS PostgreSQL",
       "S3",
+      "KMS",
+      "Secrets Manager",
+      "CloudWatch",
     ],
     categories: ["cloud", "backend"],
     github: "https://github.com/malav-250/cloud-webapp",
@@ -456,7 +460,7 @@ export const projects: Project[] = [
     caseStudy: {
       readingTime: "5 min read",
       problemDeep:
-        "A 'real' production deployment surface — not a toy demo — has to handle the hard parts: AZ failure, blue-green cutover, private-subnet databases, IAM that follows least privilege, and infrastructure-as-code you can hand to the next engineer without a runbook. Most class projects stop at 'deploys to EC2'. This one had to survive an availability zone going dark.",
+        "A 'real' production deployment surface — not a toy demo — has to handle the hard parts: AZ failure, replacing an entire running fleet without dropping traffic, private-subnet databases, IAM that follows least privilege, and infrastructure-as-code you can hand to the next engineer without a runbook. Most class projects stop at 'deploys to EC2'. This one had to survive an availability zone going dark.",
       architecture: {
         diagram: `flowchart TB
     User["User"]
@@ -464,14 +468,13 @@ export const projects: Project[] = [
     ALB{"ALB<br/>SSL/TLS"}
 
     subgraph VPC["VPC — 3 AZs"]
-        subgraph Public["Public Subnets"]
-            NAT["NAT Gateway"]
-        end
-        subgraph Private["Private Subnets"]
+        subgraph Public["Public Subnets — ALB + ASG"]
             EC2a["FastAPI EC2<br/>AZ-a"]
             EC2b["FastAPI EC2<br/>AZ-b"]
             EC2c["FastAPI EC2<br/>AZ-c"]
-            RDS[("RDS PostgreSQL<br/>Multi-AZ")]
+        end
+        subgraph Private["Private Subnets — no internet route"]
+            RDS[("RDS PostgreSQL<br/>not publicly accessible")]
         end
     end
 
@@ -495,7 +498,7 @@ export const projects: Project[] = [
     Lambda --> DDB
     Lambda --> SG`,
         caption:
-          "Three-AZ Auto Scaling Group behind an ALB. RDS lives in private subnets, reachable only from the app tier. Email verification runs as a serverless side-channel (SNS → Lambda → DynamoDB → SendGrid) so signup latency stays low.",
+          "Three-AZ Auto Scaling Group behind an internet-facing ALB. The ASG runs in the public subnets; RDS lives in the private subnets with no public access and no internet route, reachable only from the app-tier security group. Multi-AZ RDS is a Terraform variable, off by default and intended for production. Email verification runs as a serverless side-channel (SNS → Lambda → DynamoDB → SendGrid) so signup latency stays low.",
       },
       decisions: [
         {
@@ -507,8 +510,8 @@ export const projects: Project[] = [
           body: "ECS/EKS would be cleaner long-term, but the goal here was to learn the IaC-from-scratch surface: VPC, subnets, route tables, SGs, IAM, ASG, launch templates. Packer bakes the FastAPI app + deps + systemd unit into an AMI; the ASG launches new instances from each AMI version. Slower than container redeploys, but every primitive is in Terraform.",
         },
         {
-          title: "Blue-green via ASG instance refresh",
-          body: "Each new AMI triggers an ASG instance refresh: new instances spin up on the new AMI, the ALB drains traffic from the old ones, and only after health checks pass does the cutover complete. If health checks fail, the refresh halts and the old fleet stays serving. This is the simplest CI/CD pattern that gives real zero-downtime semantics on EC2.",
+          title: "Rolling replacement via ASG instance refresh — not blue-green",
+          body: "Each new AMI version triggers an ASG instance refresh. The refresh replaces instances in checkpointed batches with a minimum-healthy-percentage floor, so the ALB always has healthy targets; ELB health checks drive ASG health, and the refresh only advances past a checkpoint once new instances pass. This is deliberately not blue-green — there is one Auto Scaling Group, not two parallel environments, and there is no atomic traffic cutover. A failed refresh halts and leaves the surviving instances serving; it does not roll back automatically, and no CI step reverts the launch template. Recovering from a bad AMI means shipping a new one.",
         },
         {
           title: "DynamoDB for verification tokens, not RDS",
@@ -522,7 +525,8 @@ export const projects: Project[] = [
       outcomes: [
         "Multi-AZ VPC across 3 zones; verified failover by terminating instances in a single AZ",
         "Terraform manages every resource across 3 repos — webapp, infra, serverless",
-        "Zero-downtime CI/CD: PR validation → AMI bake → ASG rolling refresh",
+        "CI/CD: integration tests → Packer AMI bake → cross-account AMI promotion → checkpointed ASG instance refresh",
+        "Load-tested to a 10K+ daily-request target (a load-test target, not observed production traffic)",
         "Serverless email side-channel keeps signup p99 latency decoupled from SendGrid",
       ],
       nextSteps: [
@@ -969,15 +973,19 @@ export const experiences: Experience[] = [
         period: "Jan 2026 — May 2026",
         duration: "5 months",
         achievements: [
-          "Shipped backend features in Django on a weekly release cadence, holding test coverage above 90% on the modules I wrote",
-          "Containerized the services with Docker and moved builds and deploys into GitHub Actions, replacing a manual release process",
+          "Shipped backend features in Python (Django, FastAPI) with a React/TypeScript UI on a decision-intelligence platform serving 5K+ monthly active users, holding test coverage above 90% on the modules I wrote",
           "Cut p95 latency ~35% (measured in Django Debug Toolbar) and query volume ~30% (measured with pg_stat_statements) through PostgreSQL query-plan optimization and a Redis cache layer",
-          "Provisioned the AWS footprint the application runs on — EC2, RDS, S3 and Lambda",
+          "Reduced release cycle time ~40% by containerizing the services with Docker and moving builds and deploys into GitHub Actions, replacing a manual release process",
+          "Provisioned the AWS footprint the application runs on — EC2, RDS, S3 and Lambda — with Terraform, to support blue-green releases",
         ],
         technologies: [
           "Python",
           "Django",
+          "FastAPI",
+          "React",
+          "TypeScript",
           "AWS",
+          "Terraform",
           "Docker",
           "PostgreSQL",
           "Redis",
@@ -990,35 +998,27 @@ export const experiences: Experience[] = [
     company: "Tatvasoft",
     location: "Ahmedabad, India",
     region: "India",
-    note: "Two separate internships — invited back for a second, longer stint the following year.",
     roles: [
       {
         role: "Software Developer Intern",
-        period: "Jan 2024 — May 2024",
-        duration: "5 months",
+        period: "July 2023 — July 2024",
+        duration: "13 months",
         achievements: [
-          "Built RESTful API endpoints in C#/ASP.NET Core with Entity Framework against an existing PostgreSQL schema, load-tested to a 100+ concurrent-user target at p95 under 500ms",
-          "Cut query time ~30% on the slowest endpoints through PostgreSQL indexing and query-plan analysis",
-          "Set up CI/CD in Azure DevOps, with xUnit integration tests running on every pipeline execution",
+          "Developed and contributed to 110+ REST API endpoints across 8+ modules in C#/ASP.NET Core and Entity Framework, with async controllers and service-layer design; load-tested to a 100+ concurrent-user target at p95 under 500ms",
+          "Raised database throughput (queries/sec) ~30% and cut average query execution time ~30% across 15+ high-traffic PostgreSQL tables through query profiling, composite indexes, Repository Pattern refactoring, and optimized LINQ data access",
+          "Automated CI/CD in Azure DevOps with xUnit unit and integration test gates to catch regressions before release; contributed to a 20% reduction in production defects across iterative development and sprint cycles",
         ],
         technologies: [
           "C#",
           "ASP.NET Core",
+          "ASP.NET MVC",
+          "Entity Framework",
+          "LINQ",
           "PostgreSQL",
           "Azure DevOps",
-          "Entity Framework",
           "xUnit",
+          "REST APIs",
         ],
-      },
-      {
-        role: "Software Developer Intern",
-        period: "Jun 2023 — Aug 2023",
-        duration: "3 months",
-        achievements: [
-          "Built REST API endpoints for an MVC application",
-          "Implemented business-logic layers against the existing data-access code",
-        ],
-        technologies: ["C#", "ASP.NET MVC", "REST APIs"],
       },
     ],
   },
@@ -1060,7 +1060,7 @@ export const experiences: Experience[] = [
 export const education = [
   {
     school: "Northeastern University",
-    degree: "Master of Science in Computer Software Engineering",
+    degree: "Master of Science in Software Engineering Systems",
     location: "Boston, MA",
     period: "Sept 2024 — Dec 2026",
     gpa: "3.9",

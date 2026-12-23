@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://malavgajera.is-a.dev"),
   title: "Malav Gajera | Backend & Cloud Engineer",
   description:
-    "Backend & Cloud Engineer. MS in Software Engineering @ Northeastern (3.9 GPA, Dec 2026). Former Software Engineer Co-op @ Crewasis, New York. Available from Jan 2027.",
+    "Backend & Cloud Engineer. MS in Software Engineering Systems @ Northeastern (3.9 GPA, Dec 2026). Former Software Engineer Co-op @ Crewasis. Available from Jan 2027.",
   keywords: [
     "Malav Gajera",
     "Malav Gajera GitHub",
@@ -61,7 +61,7 @@ const personSchema = {
   alternateName: ["Malav Jigneshbhai Gajera"],
   jobTitle: "Backend & Cloud Engineer",
   description:
-    "Backend & Cloud Engineer. MS in Computer Software Engineering, Northeastern University, December 2026. Software Engineer Co-op at Crewasis, New York, January to May 2026. Available for full-time backend/cloud roles from January 2027.",
+    "Backend & Cloud Engineer. MS in Software Engineering Systems, Northeastern University, December 2026. Software Engineer Co-op at Crewasis, New York, January to May 2026. Available for full-time backend/cloud roles from January 2027.",
   url: "https://malavgajera.is-a.dev",
   image: "https://malavgajera.is-a.dev/og/portfolio.png",
   email: "mailto:gajera.ma@northeastern.edu",

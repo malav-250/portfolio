@@ -30,15 +30,15 @@ export default function Experience() {
             Where I&apos;ve worked.
           </h3>
           <p className="text-text-secondary max-w-2xl mb-4 leading-relaxed">
-            University research in India, then two internships at the same
-            company there, then a co-op in New York. Listed newest first.
+            University research in India, then a year as a software developer
+            intern there, then a co-op in New York. Listed newest first.
           </p>
           {/* Trajectory strip — makes the progression legible without
               reordering the timeline away from reverse-chronological. */}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-2 mb-12 text-xs">
             {[
               { label: "Research", place: "India", meta: "9 mo" },
-              { label: "Industry", place: "India", meta: "3 + 5 mo" },
+              { label: "Industry", place: "India", meta: "13 mo" },
               { label: "Co-op", place: "New York", meta: "5 mo" },
             ].map((step, i, arr) => (
               <span key={step.label} className="flex items-center gap-2">

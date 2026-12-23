@@ -3,48 +3,54 @@
 import { motion } from "framer-motion";
 import { Cpu, Shield, Zap, GitBranch, BarChart3, Layers } from "lucide-react";
 
+// NOTE: this component is not mounted anywhere — see `grep -rn "EngineerMindset" src/`.
+// The `metric` field previously carried unsupported achievement figures — an uptime
+// percentage, a breach count, a p99 latency bound, a downtime guarantee and an IaC
+// coverage percentage. None had an evaluation protocol or a source, so they were replaced with
+// plain capability labels on 23 Dec 2026. Do NOT reintroduce a number here without
+// evidence, and do not mount this component without re-reviewing every string in it.
 const principles = [
   {
     icon: <Layers size={22} />,
     title: "Design for Scale",
     description:
       "Microservices, message queues, and horizontal scaling — architectures that grow with demand, not break under it.",
-    metric: "99.9% uptime",
+    metric: "Horizontal scaling",
   },
   {
     icon: <Shield size={22} />,
     title: "Security First",
     description:
       "IAM least-privilege, JWT/OAuth2, encrypted data at rest and in transit. Security is not an afterthought.",
-    metric: "Zero breaches",
+    metric: "Least privilege",
   },
   {
     icon: <Zap size={22} />,
     title: "Performance Obsessed",
     description:
-      "Sub-200ms APIs, optimized queries, Redis caching, connection pooling — every millisecond matters at scale.",
-    metric: "<200ms p99",
+      "Query-plan analysis, Redis caching, connection pooling — latency work driven by profiling, not guesswork.",
+    metric: "Profiled, not guessed",
   },
   {
     icon: <GitBranch size={22} />,
     title: "Ship with Confidence",
     description:
-      "CI/CD pipelines, automated testing, blue-green deployments — zero-downtime releases as a standard.",
-    metric: "Zero-downtime",
+      "CI/CD pipelines, automated test gates, and rolling replacement from immutable images.",
+    metric: "Gated releases",
   },
   {
     icon: <Cpu size={22} />,
     title: "Infrastructure as Code",
     description:
       "Terraform modules, Packer AMIs, reproducible environments — infrastructure that's version-controlled and auditable.",
-    metric: "100% IaC",
+    metric: "Terraform + Packer",
   },
   {
     icon: <BarChart3 size={22} />,
     title: "Data-Driven Decisions",
     description:
       "CloudWatch metrics, W&B dashboards, structured logging — observability that turns incidents into insights.",
-    metric: "Full observability",
+    metric: "Metrics + tracing",
   },
 ];
 

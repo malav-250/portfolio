@@ -4,7 +4,8 @@
 **Purpose of this doc:** full context transfer so a new Claude Code session can pick up
 without re-deriving anything. Read this first, then ask what to work on.
 
-**Last session ended:** Dec 22, 2026, at a clean stopping point. **Four** posts
+**Last session ended:** Dec 23, 2026, mid-Stage-C (§11) — local changes applied and
+validated, nothing committed. **Four** posts
 are live. Posts 1 and 2 were audited and corrected on Sept 9 (§4a, §4b); post 3,
 shipped Sept 18, is the write-up of those corrections and the source of the two
 standing rules in §3. **§4c explains the shared pattern and is the most useful
@@ -17,11 +18,18 @@ not status codes.
 rewrite in §10 changed 32 of 33 SHAs. If you are reading an older copy of this
 file, its SHAs no longer resolve; the mapping is preserved on disk (§10).
 
-**Start here next session:** the **master résumé update** — that work was paused
-mid-assessment and 17 open questions are outstanding. Then the **privacy work**
-— IP truncation or hashing, 90-day retention, a `/privacy` page, and deleting
-the Sept 9 probe row (§2a, §5a item 1). Neither is started. Post 3's §06 still
-needs a concrete before/after once the résumé revision lands.
+**Start here next session:** the Stage C portfolio changes recorded in §11 are
+**applied locally and validated but NOT committed, pushed or deployed** — confirm
+with Malav before shipping them. Then **Stage D** (the `malav-250/malav-250`
+profile README and its stale `resume.pdf`), which is prepared but not authorized.
+After that, the **privacy work** — IP truncation or hashing, 90-day retention, a
+`/privacy` page, and deleting the Sept 9 probe row (§2a, §5a item 1); not started.
+Post 3's §06 can now get its concrete before/after — the résumé revision landed
+(§11), and the degree-title and Tatvasoft corrections are exactly the kind of
+artifact-vs-prose drift that section argues about.
+
+**The master résumé is final (§11). Do not reopen résumé optimization or the
+flagship engineering audit.**
 
 **Read before claiming anything shipped:** §6a. A successful `git push` does not
 mean deployed; the Vercel Git integration was silently disconnected for three
@@ -94,7 +102,7 @@ Local working copy: `C:\Users\malav\Downloads\portfolio`
 /                       Home — hero, projects, skills, contact          (static)
 /projects/[slug]        Case studies — 8 prerendered paths              (SSG)
 /blog                   Blog index                                      (static)
-/blog/[slug]            Blog posts (3 live)                             (SSG)
+/blog/[slug]            Blog posts (4 live)                             (SSG)
 /admin                  Analytics dashboard — secret-gated              (static shell)
 /api/track              Session init — creates visitor + session rows   (dynamic)
 /api/page-view          Records/dedupes a page view                     (dynamic)
@@ -181,13 +189,35 @@ These were inconsistent across the site early on and cost real credibility. They
 correct everywhere (portfolio, GitHub README, resume, LinkedIn). **Any new content must
 match:**
 
-- Graduating **December 2026** (MS Computer Software Engineering, Northeastern)
+- Graduating **December 2026**. The official degree title is **"Master of Science in
+  Software Engineering Systems"**, Northeastern. *Superseded: "Computer Software
+  Engineering" — wrong, used site-wide until 23 Dec 2026.* The title was settled
+  against two authoritative local documents (the Northeastern offer letter,
+  `PROGRAM: Software Engineering Systems` / `DEGREE: Master of Science`, and the
+  Certificate of Program Completion, `Major: Software Engineering Systems`). The
+  three transcript PDFs are image-only and carry no text layer. Keep "(Expected)"
+  until Malav confirms conferral.
 - Available **January 2027, full-time only** — *not* seeking summer internships
 - Crewasis role is titled **"Software Engineer Co-op"** — never "Intern"
+- **Tatvasoft was ONE continuous engagement: July 2023 – July 2024, 13 months**,
+  Software Developer Intern, Ahmedabad. *Superseded: the "two separate internships"
+  framing (Jun–Aug 2023 + Jan–May 2024) — wrong, corrected 23 Dec 2026.* Never split
+  it again. Its database was **PostgreSQL, not SQL Server**; SQL Server stays a
+  general skill but is never attributed to Tatvasoft.
+- **Tatvasoft query time is ~30%.** *Superseded: 45% — never reintroduce it.*
+  Throughput is a separate measurement: **~30% increase in queries/sec**. The two are
+  independent; do not derive one from the other.
 - The distributed training project is called **"Distributed Training"** everywhere,
   including in GitHub repo naming
 - No published papers. The lung-sound work is framed as research + implementation
   he carried out, not as a publication
+- **The academic cloud project deploys by rolling replacement, not blue-green.**
+  One ASG, checkpointed instance refresh with a minimum-healthy-percentage floor, no
+  atomic cutover, **no automated rollback**, **no Docker** (the artifact is a Packer
+  AMI), **no NAT gateway**, **no SQS**. *Superseded: "Blue-Green CI/CD",
+  "blue-green cutover", "zero-downtime" — all removed 23 Dec 2026.* Blue-green
+  belongs to **Crewasis only**, and even there it implies neither zero downtime nor
+  automated rollback.
 
 ### Standing rule — greppability
 
@@ -460,10 +490,13 @@ Two flaws not to claim out loud: the `# Allow one probe` comment is wrong (every
 request after cooldown expiry passes, so probes are unbounded), and
 `hgetall`→`hset` transitions are non-atomic.
 
-The "sub-50ms" clause was cut and **not replaced**. Malav regenerates
-`public/resume.pdf` himself; it must stay byte-identical to the copy in the
-profile repo. Note: `resume.pdf` was **not found** in a local clone of
-`malav-250/malav-250` on Sept 9, 2026 — verify where it's actually hosted.
+The "sub-50ms" clause was cut and **not replaced**. `public/resume.pdf` must stay
+byte-identical to the copy in the profile repo. ~~Note: `resume.pdf` was **not
+found** in a local clone of `malav-250/malav-250` on Sept 9, 2026 — verify where
+it's actually hosted.~~ **Resolved 23 Dec 2026:** it *is* in the profile-repo root,
+and as of that date both copies were byte-identical at `30a7026e…`, 161,508 B.
+`public/resume.pdf` has now been replaced (§11); the profile-repo copy has **not**
+— they are currently out of sync and must be re-synced in Stage D.
 
 ---
 
@@ -622,8 +655,8 @@ Nothing here is started. Post 2's defects (§5, above) come first next session.
 | 4 | **`ssl: { rejectUnauthorized: false }`** | `src/lib/db.ts:40`. Looks like it disables cert verification in production, but on `pg` 8.20.0 it is **probably dead code** — see §9. Resolve which branch applies before touching it. |
 | 5 | **9 npm audit vulnerabilities** | 3 moderate, 5 high, 1 critical. Own commit — it's a lockfile change. |
 | 6 | **`/api/track` hard-fails 500** | Should degrade quietly; it's non-essential tracking. Same fail-soft argument as the Upstash path in `src/lib/rateLimit.ts`. |
-| 7 | **README "110+ APIs shipped, 99.9% uptime"** | `malav-250/malav-250` README.md:22. Same unverified-claim class as the ones fixed in §4a. **Where did the uptime number come from?** Answer that before it stays up. |
-| 8 | **`portfolio.ts:702` "sub-500ms latency"** | Tatvasoft project. Same class, different project. |
+| 7 | ~~**README "110+ APIs shipped, 99.9% uptime"**~~ | **CLOSED 23 Dec 2026 — the item was stale, not the claim.** A fresh clone of `malav-250/malav-250` at `616f153` has **0 hits** for "110+", "99.9", "uptime" and "APIs shipped"; README.md:22 is now `</a>`. The claims had already been removed. **99.9% uptime remains prohibited everywhere** until an observation window is documented. |
+| 8 | ~~**`portfolio.ts:702` "sub-500ms latency"**~~ | **CLOSED 23 Dec 2026.** `grep -rn "sub-500" src/` → 0 hits; line 702 is now a `github:` URL. The two surviving `500ms` strings are both defensible: the Tatvasoft bullet says `at p95 under 500ms` under load test, and the voice-agent case study's is a general statement about human turn-taking, not a claim about his work. |
 | 9 | **`malavgajera.com` NXDOMAIN** | See §1. Fix DNS or stop listing it. |
 | 10 | **Git history authorship — CORRECTED, mostly closed** | ~~"All 19 pre-`6f87599` commits are grey on `malav-250`."~~ **That was wrong.** Those 19 commits are authored `gajera.ma@northeastern.edu`, which is linked to **`malavgajera250`** — Malav's own secondary GitHub account. They are not grey or unlinked; they resolve to a real account and show as 19 contributions in GitHub's contributors API. The repo therefore has **two** contributors, both Malav. Consolidating the two accounts into one would mean rewriting author emails on 19 commits — a separate decision, **not** approved, and deliberately declined on Dec 22, 2026. `user.email` is fixed going forward (`78475119+malav-250@users.noreply.github.com`, local and global) — **verify it before any commit.** |
 
@@ -680,8 +713,10 @@ deployments when the dashboard isn't at hand and the Git integration is in doubt
 Project link lives in `.vercel/project.json` (gitignored):
 `projectId prj_6glODkP1QrVMOpykuzb4ta6TJzGu`.
 
-`gh` CLI is still **not** on the PowerShell path. Use plain `git`, and say so
-rather than working around it if `gh` is genuinely needed.
+**`gh` CLI 2.108.0 (2026-12-16) IS installed and authenticated as `malav-250`.**
+*Superseded: this section previously said it was not on the PowerShell path —
+corrected 23 Dec 2026.* Use it directly for GitHub API work (PR status, contributor
+data, cross-repo reads) rather than scripting around `git`.
 
 ### Local toolchain gotchas
 
@@ -743,8 +778,8 @@ PATH (§6a):
 npm ci && npm run build
 ```
 
-Expect a clean build with **19** pages prerendered (18 before post 3 shipped —
-the count tracks the number of blog posts, so it grows by one per post).
+Expect a clean build with **23** pages prerendered, as of 23 Dec 2026 (4 blog posts,
+11 project paths). The count grows by one per blog post and one per project.
 
 ---
 
@@ -887,9 +922,60 @@ only — it will not travel to a fresh clone, so re-apply it there.
 
 ### Still outstanding
 
-1. **Master résumé update** — paused mid-assessment, 17 open questions.
+1. ~~**Master résumé update** — paused mid-assessment, 17 open questions.~~
+   **COMPLETE 23 Dec 2026 — see §11.** All 17 answered; the master résumé is final.
+   **Do not reopen résumé optimization.**
 2. **Privacy work** (§2a, §5a item 1) — including the Sept 9, 2026 analytics probe row (`sessionId f3fc3b97-b0c4-44f5-8efc-020a9ff9a06c`, `visitorId 0b9db8f1-e087-4e26-aef0-1f5507e9f50a`), **still not deleted**.
-3. The rest of §5a, unchanged, except item 10 which is now corrected and largely closed.
+3. The rest of §5a, unchanged, except items 7, 8 and 10 which are now closed.
+
+---
+
+## 11. Master résumé synchronization — Dec 23, 2026 (Stage C)
+
+The master résumé was finalized and the portfolio aligned to it. **The résumé itself
+is closed — do not reopen résumé optimization or the flagship engineering audit.**
+
+### Canonical source of truth
+
+The résumé lives **outside this repo**, at
+`C:\Users\malav\Downloads\Resume_project\Malav_Gajera_Claude_Project_Setup\Claude_Resume_Project_Setup\`.
+
+| | sha256 | bytes |
+|---|---|---|
+| `Malav_Gajera_Master_Base.tex` | `f37637356511a8437db8fe3e92d73faba04caba9507171463fc237dc0fe2bed5` | 10,182 |
+| `Malav_Gajera_Master_Base.pdf` | `085112fb932c391153c4b62b11804beb960be61681f537dbd7adba52ec3eec47` | 139,668 |
+
+**`public/resume.pdf` is now byte-identical to that PDF** — same sha256, 139,668 B,
+1 page, 8 hyperlinks. The superseded 6 June 2026 build (`30a7026e…`, 161,508 B) is
+archived at `Resume_project\_resume_archive\portfolio-resume-replaced-20261223\`
+with a `SHA256SUMS.txt`. A private evidence register sits beside the canonical
+résumé; **it is deliberately NOT in this repository and must never be copied here.**
+
+### Portfolio corrections applied
+
+| Area | Before → After |
+|---|---|
+| Degree | "Computer Software Engineering" → **"Software Engineering Systems"** in `portfolio.ts` (education, hero, about) and `layout.tsx` (SEO description + Person JSON-LD). GPA, dates and "(Expected)" untouched. |
+| Tatvasoft | Two role objects (Jun–Aug 2023, 3 mo + Jan–May 2024, 5 mo) and a "two separate internships" note → **one role, July 2023 – July 2024, 13 months**. Bullets rewritten to the confirmed set: 110+ endpoints across 8+ modules, ~30% queries/sec **and** ~30% query-execution time across 15+ PostgreSQL tables, Azure DevOps + xUnit with "contributed to a 20% reduction in production defects". `Experience.tsx` intro copy and the trajectory strip ("3 + 5 mo" → "13 mo") also corrected. |
+| Crewasis | Aligned to the résumé: added 5K+ MAU as platform-scale context, FastAPI/React/TypeScript/Terraform, and the **~40%** release-cycle figure. Kept the p95/query-volume bullet verbatim — it already carried its measurement tools. Blue-green retained **here only**. |
+| Cloud project | Seven blue-green references removed. Subtitle → "Rolling CI/CD". The decision card is now "Rolling replacement via ASG instance refresh — **not** blue-green" and states explicitly that a failed refresh halts without rolling back. Diagram: **NAT Gateway node deleted**, EC2 moved from Private to Public subnets (`vpc_zone_identifier = aws_subnet.public[*].id`), RDS relabelled "not publicly accessible". KMS / Secrets Manager / CloudWatch added to the tech stack. 10K+ figure kept **with its load-test qualifier**. |
+| `EngineerMindset.tsx` | **Unused** — zero imports repo-wide, verified. Its six unsourced achievement badges were replaced with plain capability labels and a comment explaining why. **Not mounted; do not mount without re-reviewing every string.** |
+| Open source | One sentence added to `aboutContent.description`: an **open** PR to pika. Re-verified live via `gh` on 23 Dec 2026: `state: open`, `merged: false`. Never describe it as merged, and never attribute maintainer Luke Bakken's two branch commits (`72be1c6a`, `e20b19ed`) to Malav. The PR's AI-use disclosure is untouched. |
+
+### An architecture finding worth keeping
+
+Re-verifying the cloud repos turned up two diagram errors beyond the blue-green
+wording: the ASG runs in the **public** subnets, not the private ones, and
+`db_multi_az` **defaults to `false`** ("Set to true for production"), so the
+database the default config deploys is not Multi-AZ even though the VPC, ASG and
+ALB genuinely are. The diagram said otherwise on both counts. Same defect class as
+§4a — prose and diagrams drifting from the repo they point at.
+
+### Still out of sync
+
+The profile repo `malav-250/malav-250` still carries the old degree title
+(README.md:29), blue-green wording (README.md:60-61), and the superseded
+`resume.pdf`. **Stage D is deferred and not authorized.**
 
 ---
 
