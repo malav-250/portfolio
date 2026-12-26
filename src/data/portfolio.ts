@@ -672,7 +672,7 @@ export const projects: Project[] = [
       "My contribution: the Spring Security login endpoint, the Command pattern for booking actions, the admin vehicle-management interface, and the chatbot (corpus, preprocessing and model selection)",
     ],
     limitations: [
-      "Vehicle availability is evaluated during search, when listings are built. A future improvement would enforce reservation conflicts atomically during booking creation — a uniqueness or exclusion constraint on the overlapping range, or a lock taken on the vehicle row inside the booking transaction — so that overlapping reservations cannot be created under concurrent requests.",
+      "Vehicle availability is currently evaluated during search, when listings are built. To prevent overlapping reservations under concurrent requests, I would enforce the invariant during booking creation: a PostgreSQL exclusion constraint on vehicle and reservation time range, or serializing booking attempts per vehicle and rechecking availability inside the same transaction. Neither protection exists in the current code.",
       "Deployment was out of scope for the course: a single application instance, no container image, and no CI pipeline. Test coverage is one Spring context-load test, so the next thing I would add is service-layer tests around the booking path.",
     ],
     techStack: [
@@ -696,7 +696,7 @@ export const projects: Project[] = [
     problem:
       "Video is an expensive training input. Decoding MP4 every epoch starves the GPUs long before the model becomes the bottleneck, so the useful question is not \"how do I train faster\" but \"which bottleneck am I actually paying for.\" That splits into two: getting frames into a form a GPU can stream, and then finding out which parallelism strategy earns its coordination overhead on a single multi-GPU node.",
     solution:
-      "Preprocessing runs once and is designed to be thrown away cheaply. A 950-video UCF-Crime subset (~60 hours) is sampled at every 15th frame, capped at 300 frames per clip, resized to 224×224, and pushed through ResNet-50 into 2048-dimensional feature vectors written to a single HDF5 store — so training streams tensors instead of decoding video. Extraction is parallelised across worker processes with Joblib and Dask. On the training side the same multi-task head is run three ways: DataParallel, DDP with a DistributedSampler over NCCL, and FSDP with parameter sharding plus fp16 mixed precision and a gradient scaler. Per-GPU batch size is held constant, so adding GPUs grows the effective batch — the measurements below are weak scaling, which is what bounds the achievable speedup.",
+      "Preprocessing runs once and is designed to be thrown away cheaply. A 950-video UCF-Crime subset (~60 hours) is sampled at every 15th frame, capped at 300 frames per clip, resized to 224×224, and pushed through ResNet-50 into 2048-dimensional feature vectors written to a single HDF5 store — so training streams tensors instead of decoding video. Extraction is parallelised across worker processes with Joblib and Dask. Training experiments then explored three PyTorch parallelism strategies. DDP and FSDP both train the anomaly-detection head on the extracted features, sharding a fixed training set across GPUs with a DistributedSampler over NCCL; FSDP adds parameter sharding, fp16 mixed precision and a gradient scaler. A separate DataParallel benchmark measures scaling on a synthetic tensor workload instead. Across these runs the training set is fixed and sharded, while the global batch size changes with GPU count — so the figures below describe fixed-dataset training at varying batch sizes.",
     impact: [
       "Feature store: 950 videos reduced from 2.5M frames to 167K sampled frames, as 2048-d ResNet-50 vectors in one HDF5 file, replacing per-epoch video decoding",
       "Parallel preprocessing measured at 5.95× on 8 worker processes (74% efficiency) across the full 1→8 scaling curve",
@@ -706,7 +706,7 @@ export const projects: Project[] = [
     limitations: [
       "The three strategies are not measured on a common workload. DDP and FSDP train on the real feature store; the DataParallel benchmark runs a synthetic tensor workload, so its timings (389s → 261s across 1–3 GPUs) describe scaling behaviour but cannot be ranked against the other two.",
       "Single multi-GPU node throughout. Multi-node scaling was scoped as future work and never measured, so nothing here speaks to cross-host gradient synchronisation.",
-      "Weak scaling only — per-GPU batch is fixed, so effective batch grows with GPU count. A strong-scaling comparison at fixed global batch would be the more demanding test and was not run.",
+      "The scaling runs vary two things at once: the training set is fixed and sharded across GPUs, but the harness also changes the batch size with GPU count, so batch-size effects are not separated from parallelism effects. Holding the global batch fixed across GPU counts would be the cleaner comparison and was not run.",
       "Per-run configuration and metric history were not retained, so the exact sharding strategy behind the recorded FSDP numbers cannot be reconstructed from the artifacts. Persisting run configs alongside results is the first thing I would change.",
     ],
     techStack: [
