@@ -60,7 +60,7 @@ export default function CaseStudyView({ project }: { project: Project }) {
                 className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-border text-text-secondary hover:border-accent/40 hover:text-accent transition-all"
               >
                 <Github size={14} />
-                Code
+                {project.githubLabel ?? "Code"}
               </a>
             )}
             {project.live && (
@@ -260,13 +260,17 @@ export default function CaseStudyView({ project }: { project: Project }) {
           </Section>
 
           {/* Next steps */}
-          {cs?.nextSteps && cs.nextSteps.length > 0 && (
+          {(cs?.nextSteps ?? project.limitations ?? []).length > 0 && (
             <Section
               eyebrow="05 — Next"
-              title="What I'd do if this had another sprint"
+              title={
+                cs?.nextSteps
+                  ? "What I'd do if this had another sprint"
+                  : "Honest limitations"
+              }
             >
               <ul className="space-y-3 mt-2">
-                {cs.nextSteps.map((line) => (
+                {(cs?.nextSteps ?? project.limitations ?? []).map((line) => (
                   <li
                     key={line}
                     className="flex items-start gap-3 text-text-secondary leading-relaxed"

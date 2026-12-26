@@ -104,9 +104,15 @@ export interface Project {
   problem: string;
   solution: string;
   impact: string[];
+  // Honest constraints / known gaps for projects without a full case study.
+  // Rendered in the same "05 — Next" section the case studies use.
+  limitations?: string[];
   techStack: string[];
   categories: string[];
   github?: string;
+  // Label for the repo link. Defaults to "Code"; set to "Docs" when the
+  // public repo holds documentation rather than implementation source.
+  githubLabel?: string;
   live?: string;
   featured: boolean;
   badge?: string;
@@ -651,26 +657,30 @@ export const projects: Project[] = [
   },
 {
     id: "transportation-platform",
-    title: "Vehicle Rental Microservices Platform",
-    subtitle: "Spring Boot — Concurrent Booking with Transactional Locks",
+    title: "Vehicle Rental & Booking Platform",
+    subtitle: "Spring Boot — Layered Architecture, Design Patterns, Team Project",
     description:
-      "Ride-booking platform built on Spring Boot microservices. The interesting problem: prevent double-booking when multiple users hit checkout for the same vehicle in the same second. Solved with row-level locking on availability + Redis caching for high-read paths.",
+      "A vehicle rental application built by a five-person graduate team (CSYE 6200): a layered Spring Boot backend over PostgreSQL with a Next.js frontend. I built the authentication endpoint, the Command pattern behind booking actions, the admin vehicle-management interface, and an NLP chatbot for customer queries.",
     problem:
-      "Ride-booking platforms face a fundamental race condition — two users at checkout for the same vehicle. Naive implementations either double-book and lose customer trust, or serialize every booking and kill throughput. Both are unacceptable.",
+      "The engineering brief was object-oriented design under team pressure: five people committing in parallel to a domain of customers, vehicles, bookings and transactions. The real risk was structural — business logic drifting into controllers until no one could change a feature without reading the whole codebase.",
     solution:
-      "Microservices in Java Spring Boot split along bounded contexts (auth, bookings, payments, notifications). Row-level pessimistic locks on the vehicle-availability table serialize only conflicting bookings — browsing and reads stay parallel. Redis caches hot read paths (vehicle listings, session state) so the database isn't hammered by traffic that doesn't need a write. JWT with role-scoped RBAC isolates customer, driver, and admin permissions. Next.js handles the frontend with server-side data fetching.",
+      "A layered Spring Boot backend — controller, service, repository — over PostgreSQL through Spring Data JPA, with H2 for local runs and Hibernate generating the schema. The structure is carried by Gang-of-Four patterns chosen per problem: Command encapsulates booking actions so they can be issued uniformly from different entry points, Factory with singleton accessors centralises DTO construction, and the Repository and DTO layers keep JPA entities off the API surface. Authentication is Spring Security with JWT. The Next.js frontend uses NextUI and Redux Toolkit, with react-hook-form and Zod giving the booking forms schema-level validation that mirrors the backend's.",
     impact: [
-      "Concurrent ride-booking via row-level locks — no double-bookings under contention",
-      "Sub-200ms reads via Redis caching of vehicle listings and sessions",
-      "JWT/RBAC isolating customer, driver, and admin permission sets",
-      "Bounded-context microservices: auth, bookings, payments, notifications",
+      "Layered Spring Boot backend over PostgreSQL — 44 Java classes across controller, service, repository and model packages",
+      "Design patterns applied per problem rather than decoratively: Command, Factory, Singleton, Repository and DTO",
+      "Next.js and NextUI frontend with Redux Toolkit state and Zod-validated forms",
+      "My contribution: the Spring Security login endpoint, the Command pattern for booking actions, the admin vehicle-management interface, and the chatbot (corpus, preprocessing and model selection)",
+    ],
+    limitations: [
+      "Vehicle availability is evaluated during search, when listings are built. A future improvement would enforce reservation conflicts atomically during booking creation — a uniqueness or exclusion constraint on the overlapping range, or a lock taken on the vehicle row inside the booking transaction — so that overlapping reservations cannot be created under concurrent requests.",
+      "Deployment was out of scope for the course: a single application instance, no container image, and no CI pipeline. Test coverage is one Spring context-load test, so the next thing I would add is service-layer tests around the booking path.",
     ],
     techStack: [
       "Java",
       "Spring Boot",
+      "Spring Data JPA",
+      "Spring Security / JWT",
       "PostgreSQL",
-      "Redis",
-      "JWT/RBAC",
       "Next.js",
     ],
     categories: ["backend"],
@@ -679,29 +689,40 @@ export const projects: Project[] = [
   },
 {
     id: "distributed-training-infra",
-    title: "Distributed Training Infrastructure",
-    subtitle: "Multi-GPU Pipeline — PyTorch DDP, HDF5, ETL",
+    title: "Distributed GPU Training Pipeline",
+    subtitle: "PyTorch DDP, FSDP & DataParallel — Surveillance Video at Scale",
     description:
-      "High-performance distributed training system using PyTorch DDP across multiple GPUs with optimized ETL pipelines and HDF5 compression for large datasets.",
+      "A two-person graduate project (CSYE 7105) on making video training tractable: a parallel preprocessing pipeline that turns surveillance footage into a compact feature store, and a measured comparison of three PyTorch parallelism strategies — DataParallel, DistributedDataParallel and FSDP — training an anomaly-detection model on top of it.",
     problem:
-      "Training on 32GB+ datasets was bottlenecked by single-GPU processing and inefficient data loading that wasted compute time.",
+      "Video is an expensive training input. Decoding MP4 every epoch starves the GPUs long before the model becomes the bottleneck, so the useful question is not \"how do I train faster\" but \"which bottleneck am I actually paying for.\" That splits into two: getting frames into a form a GPU can stream, and then finding out which parallelism strategy earns its coordination overhead on a single multi-GPU node.",
     solution:
-      "Engineered a multi-GPU pipeline using PyTorch DDP across 3 GPUs with parallelized gradient synchronization. Built an ETL pipeline with HDF5 compression and parallel feature extraction to eliminate I/O bottlenecks. Monitored with Weights & Biases dashboards.",
+      "Preprocessing runs once and is designed to be thrown away cheaply. A 950-video UCF-Crime subset (~60 hours) is sampled at every 15th frame, capped at 300 frames per clip, resized to 224×224, and pushed through ResNet-50 into 2048-dimensional feature vectors written to a single HDF5 store — so training streams tensors instead of decoding video. Extraction is parallelised across worker processes with Joblib and Dask. On the training side the same multi-task head is run three ways: DataParallel, DDP with a DistributedSampler over NCCL, and FSDP with parameter sharding plus fp16 mixed precision and a gradient scaler. Per-GPU batch size is held constant, so adding GPUs grows the effective batch — the measurements below are weak scaling, which is what bounds the achievable speedup.",
     impact: [
-      "39% reduction in training time via multi-GPU parallelization",
-      "25x faster data loading with HDF5 compression pipeline",
-      "25% improved GPU utilization through batch size tuning",
-      "Real-time experiment tracking with Weights & Biases",
+      "Feature store: 950 videos reduced from 2.5M frames to 167K sampled frames, as 2048-d ResNet-50 vectors in one HDF5 file, replacing per-epoch video decoding",
+      "Parallel preprocessing measured at 5.95× on 8 worker processes (74% efficiency) across the full 1→8 scaling curve",
+      "DDP on the real feature store, against a single-GPU baseline: 1.30× at 2 GPUs (65% efficiency), 1.41× at 3 GPUs (47% efficiency) — the efficiency drop is the honest result",
+      "FSDP with fp16 mixed precision reached 1.65× at 3 GPUs, cutting training time ~39% versus a single GPU",
+    ],
+    limitations: [
+      "The three strategies are not measured on a common workload. DDP and FSDP train on the real feature store; the DataParallel benchmark runs a synthetic tensor workload, so its timings (389s → 261s across 1–3 GPUs) describe scaling behaviour but cannot be ranked against the other two.",
+      "Single multi-GPU node throughout. Multi-node scaling was scoped as future work and never measured, so nothing here speaks to cross-host gradient synchronisation.",
+      "Weak scaling only — per-GPU batch is fixed, so effective batch grows with GPU count. A strong-scaling comparison at fixed global batch would be the more demanding test and was not run.",
+      "Per-run configuration and metric history were not retained, so the exact sharding strategy behind the recorded FSDP numbers cannot be reconstructed from the artifacts. Persisting run configs alongside results is the first thing I would change.",
     ],
     techStack: [
       "Python",
-      "PyTorch DDP",
+      "PyTorch",
+      "DDP / FSDP",
+      "NCCL",
+      "Mixed Precision",
       "HDF5",
-      "ETL",
-      "Weights & Biases",
+      "Dask / Joblib",
     ],
     categories: ["ai", "backend"],
     github: "https://github.com/malav-250/distributed-training-pipeline",
+    // Public repo holds the technical write-up only; the implementation is
+    // team-owned academic coursework and is not published.
+    githubLabel: "Docs",
     featured: false,
   },
 {

@@ -151,7 +151,7 @@ function FeaturedProjectCard({ project }: { project: Project }) {
                 className="flex items-center gap-2 text-sm text-text-secondary hover:text-text-primary transition-colors"
               >
                 <Github size={16} />
-                Code
+                {project.githubLabel ?? "Code"}
               </a>
             )}
             <span className="flex items-center gap-1 text-sm text-accent group-hover:gap-2 transition-all font-medium">
@@ -252,7 +252,11 @@ function ProjectCard({ project }: { project: Project }) {
                   });
                 }}
                 className="text-text-muted hover:text-text-primary transition-colors"
-                aria-label="View code"
+                aria-label={
+                  project.githubLabel === "Docs"
+                    ? "View project documentation"
+                    : "View code"
+                }
               >
                 <Github size={16} />
               </a>
