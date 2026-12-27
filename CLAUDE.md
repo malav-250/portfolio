@@ -1006,7 +1006,7 @@ Sources: course report, slide deck, speaker-notes script, `Code_files/*.py`,
 | **Slurm** / `sbatch` / Explorer cluster | **UNSUPPORTED.** Zero hits across every artifact; no submission scripts, no Slurm stdout/stderr anywhere on disk. |
 | **Multi-node** execution | **UNSUPPORTED.** The deck lists "testing on larger clusters (8+ GPUs)" as *future work*. |
 | **25× faster data retrieval** | **CONTRADICTED as stated.** The 24.8× is 104 GB → 4.2 GB, a *size ratio*, and not a lossless one: `pipeline_stats.json` records `sample_rate: 15`, `max_frames: 300`, `resize_shape: [224,224]`, and features are ResNet-50 2048-d vectors over a **950-video subset**, not the full corpus. Measured frame retention is 166,756 / 2,493,073 = **6.69%**. Not compression, not retrieval speed. |
-| **~8× speedup at 16 CPUs** | **PARTIAL.** `benchmark_results.csv` only goes to 8 CPUs: **5.95× at 8** (efficiency 0.744). The 16-CPU figure is report prose with no local artifact. Cite 5.95× at 8. |
+| **~8× speedup at 16 CPUs** | **UNATTRIBUTABLE — corrected 26 Dec 2026.** *Superseded: the earlier verdict "cite 5.95× at 8" — withdrawn.* `benchmark_results.csv` does record 5.95× at 8 workers (efficiency 0.744), but its timings are 0.2207 / 0.1193 / 0.0565 / 0.0371 s — three orders of magnitude below the real pipeline — **no code in `Code_files/` writes that CSV**, and `cpu_benchmark_results.png` carries no workload label. It cannot be attributed to the video pipeline and must not be published. The real preprocessing benchmark is `joblib_vs_dask_multi_cpu_comparison.png`; see the measurements table below. |
 | FSDP **39%** | **CONFIRMED as training *time*,** 1→3 GPUs. It is **not** a memory figure — there is **zero** GPU-memory instrumentation in the codebase (no `max_memory_allocated`/`reserved`). Never state it as memory saved. |
 | FSDP **SHARD_GRAD_OP** "best balance" | **NOT ESTABLISHED, either way.** Deck and README say it was used and was best; the speaker notes say *"we didn't implement it in this project."* The code's **default** is `FULL_SHARD`, but `--sharding_strategy` is a CLI argument, so the default is not evidence of the executed run — and we know the run overrode at least one default (`gpu_counts` defaults to `[1,2,4]`, the charts show 1/2/3). The executed value *was* written into `training_results_fsdp_*gpu.json` at `FSDP_Multiple_Gpu.py:751`, but **no result JSON survives**. Distinguish the implementation default from the benchmark configuration; attribute the measured numbers to neither strategy. |
 | **AMP 1.5×** | **SCOPE ERROR.** AMP exists **only** in `FSDP_Multiple_Gpu.py` (fp16 `MixedPrecision` + `GradScaler`). Zero AMP in the DDP and DP scripts. Never attribute it to DDP. |
@@ -1033,7 +1033,22 @@ generated with embedded data labels — these are publishable:
 | DDP speedup (real feature store) | 1.00× / **1.30×** / **1.41×** at 1/2/3 GPUs; 100% / 65.2% / 47.2% efficiency | `DDPspeedup_vs_gpus.png` |
 | FSDP speedup (real feature store) | 1.00× / ~1.35× / **~1.65×** at 1/2/3 GPUs → **~39% training-time reduction** | `fsdp_speedup_vs_gpus.png` |
 | DataParallel (**synthetic** workload) | 388.7s / 315.9s / 261.0s at 1/2/3 GPUs (1.49×) | `DP.png` |
-| Preprocessing CPU scaling | **5.95× at 8 workers**, 74% efficiency | `benchmark_results.csv` |
+| Preprocessing decode-and-load, Joblib | 962.0 / 728.1 / **429.5** s at 1/2/4 CPUs — **2.24×**, 55.4% less elapsed time | `joblib_vs_dask_multi_cpu_comparison.png` |
+| Preprocessing decode-and-load, Dask | 482.2 / **414.1** / 416.0 s at 1/2/4 CPUs — 1.16× at 2 CPUs, **no improvement at 4** (+1.9 s) | same chart |
+
+**Scope of the preprocessing benchmark — established 26 Dec 2026.** It times a
+decode-and-load pass only: directory walk, OpenCV decode at every **30th** frame
+(not the pipeline’s 15th), resize to 224×224, JSON load. **917 videos and 151 JSON
+files**, 0 pickle files (the PoseLift directory was absent). ResNet-50 extraction,
+the 300-frame cap and HDF5 writing are all **outside** the timed region. One worker
+process per CPU — the chart title’s "4 workers per CPU" is a print-statement label
+contradicted by the code (`threads_per_worker = 1`). Single observations, no
+repeats. Dask builds and tears down a `LocalCluster` **inside** its timed region
+and Joblib does not, so the two are not symmetric; report each against its own
+baseline and never call either universally faster. No CPU affinity control, no
+output-equivalence check. The retained notebook sets `cpu_counts = [1, 2]` and its
+captured run logs different timings (Joblib 607.89/469.57/251.24 s), so the chart
+comes from a session whose configuration no longer exists.
 
 Note the DP figure *exceeds* DDP's on its own workload, so "DDP outperformed DP"
 is unsupported **in both directions** — they measure different things. Always
