@@ -1,7 +1,7 @@
 export const personalInfo = {
   name: "Malav Gajera",
   title: "Backend & Cloud Engineer",
-  email: "gajera.ma@northeastern.edu",
+  email: "malavgajera250@gmail.com",
   phone: "+1 857-605-9334",
   github: "https://github.com/malav-250",
   linkedin: "https://www.linkedin.com/in/malav-gajera-884003202/",
@@ -699,7 +699,7 @@ export const projects: Project[] = [
       "Preprocessing runs once and is designed to be thrown away cheaply. A 950-video UCF-Crime subset (~60 hours) is sampled at every 15th frame, capped at 300 frames per clip, resized to 224×224, and pushed through ResNet-50 into 2048-dimensional feature vectors written to a single HDF5 store — so training streams tensors instead of decoding video. Extraction is parallelised across worker processes with Joblib and Dask. Training experiments then explored three PyTorch parallelism strategies. DDP and FSDP both train the anomaly-detection head on the extracted features, sharding a fixed training set across GPUs with a DistributedSampler over NCCL; FSDP adds parameter sharding, fp16 mixed precision and a gradient scaler. A separate DataParallel benchmark measures scaling on a synthetic tensor workload instead. Across these runs the training set is fixed and sharded, while the global batch size changes with GPU count — so the figures below describe fixed-dataset training at varying batch sizes.",
     impact: [
       "Feature store: 950 videos reduced from 2.5M frames to 167K sampled frames, as 2048-d ResNet-50 vectors in one HDF5 file, replacing per-epoch video decoding",
-      "Preprocessing decode-and-load, benchmarked at one worker process per CPU over 917 videos: Joblib scaled 962.0s → 429.5s from one to four CPUs (2.24×, 55% less elapsed time), while Dask recorded its lowest time at two CPUs and showed no further improvement at four",
+      "Preprocessing decode-and-load, benchmarked at one worker process per CPU: Joblib scaled 962.0s → 429.5s from one to four CPUs (2.24×, 55% less elapsed time), while Dask recorded its lowest time at two CPUs and showed no further improvement at four",
       "DDP on the real feature store, against a single-GPU baseline: 1.30× at 2 GPUs (65% efficiency), 1.41× at 3 GPUs (47% efficiency) — the efficiency drop is the honest result",
       "FSDP with fp16 mixed precision reached 1.65× at 3 GPUs, cutting training time ~39% versus a single GPU",
     ],

@@ -64,7 +64,7 @@ const personSchema = {
     "Backend & Cloud Engineer. MS in Software Engineering Systems, Northeastern University, December 2026. Software Engineer Co-op at Crewasis, New York, January to May 2026. Available for full-time backend/cloud roles from January 2027.",
   url: "https://malavgajera.is-a.dev",
   image: "https://malavgajera.is-a.dev/og/portfolio.png",
-  email: "mailto:gajera.ma@northeastern.edu",
+  email: "mailto:malavgajera250@gmail.com",
   // No `worksFor` — schema.org treats it as a current employer, and the
   // Crewasis co-op concluded in May 2026. Past roles are described in
   // `description` rather than asserted as present employment.
