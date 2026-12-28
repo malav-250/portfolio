@@ -12,30 +12,41 @@ import type {
 // ─── Visitors ────────────────────────────────────────────────────
 
 /**
- * Find or create a visitor for `ip`. Dedupes within the same calendar day:
- * the same IP visiting twice today reuses the existing visitor row.
+ * Find or create a visitor for a daily visitor key. Dedupes within the same
+ * calendar day: the same key seen twice today reuses the existing row.
+ *
+ * The key is a daily-rotating HMAC of the client IP (src/lib/privacy.ts), so
+ * no address is written. The key's rotation period and the de-duplication
+ * window are the same day, which is why swapping one for the other preserves
+ * the counting behaviour exactly.
  */
-export async function upsertVisitorByIp(
-  ip: string,
+export async function upsertVisitorByKey(
+  visitorKey: string,
   city: string | null,
   region: string | null,
   country: string | null,
   org: string | null
 ): Promise<string> {
   const existing = await query<{ id: string }>(
+    // The day expression must match idx_visitors_visitor_key_day exactly, and
+    // must be UTC: visitorKey() rotates on the UTC day (src/lib/privacy.ts),
+    // so comparing against a session-local date would disagree with the key
+    // whenever the database is not set to UTC. `created_at::date` would also
+    // be unindexable here — see the note in migrations/002_privacy.sql.
     `SELECT id FROM visitors
-     WHERE ip = $1 AND created_at::date = CURRENT_DATE
+     WHERE visitor_key = $1
+       AND (created_at AT TIME ZONE 'UTC')::date = (NOW() AT TIME ZONE 'UTC')::date
      ORDER BY created_at DESC
      LIMIT 1`,
-    [ip]
+    [visitorKey]
   );
   if (existing.length > 0) return existing[0].id;
 
   const inserted = await query<{ id: string }>(
-    `INSERT INTO visitors (ip, city, region, country, org)
+    `INSERT INTO visitors (visitor_key, city, region, country, org)
      VALUES ($1, $2, $3, $4, $5)
      RETURNING id`,
-    [ip, city, region, country, org]
+    [visitorKey, city, region, country, org]
   );
   return inserted[0].id;
 }
@@ -143,9 +154,9 @@ export async function recordEvent(
 export async function getRecentSessions(limit = 50): Promise<SessionRow[]> {
   const rows = await query<SessionRow>(
     `SELECT
-       s.id            AS session_id,
-       v.ip            AS ip,
-       v.org           AS org,
+       s.id                      AS session_id,
+       LEFT(v.visitor_key, 8)    AS visitor_ref,
+       v.org                     AS org,
        v.country       AS country,
        v.city          AS city,
        s.duration_seconds,
@@ -223,4 +234,36 @@ export async function getTotals(): Promise<{
     totalVisitors: rows[0]?.total_visitors ?? 0,
     totalSessions: rows[0]?.total_sessions ?? 0,
   };
+}
+
+// ─── Retention ───────────────────────────────────────────────────
+//
+// Deletes analytics rows older than the configured window. Sessions, page
+// views and events cascade from `visitors` (ON DELETE CASCADE), so removing
+// the visitor removes everything derived from it.
+//
+// NOTHING CALLS THIS AUTOMATICALLY. There is no scheduler, no cron entry and
+// no startup hook. It exists so retention can be enforced deliberately — see
+// migrations/003_retention.sql for the SQL-side equivalent and the options
+// for scheduling it.
+
+export const DEFAULT_RETENTION_DAYS = 90;
+
+export function retentionDays(): number {
+  const raw = process.env.ANALYTICS_RETENTION_DAYS;
+  if (!raw) return DEFAULT_RETENTION_DAYS;
+  const n = Number.parseInt(raw, 10);
+  if (!Number.isFinite(n) || n < 1) return DEFAULT_RETENTION_DAYS;
+  return n;
+}
+
+/** Returns the number of visitor rows removed (cascading to the rest). */
+export async function pruneOlderThan(days = retentionDays()): Promise<number> {
+  const rows = await query<{ id: string }>(
+    `DELETE FROM visitors
+     WHERE created_at < NOW() - (INTERVAL '1 day' * $1::int)
+     RETURNING id`,
+    [days]
+  );
+  return rows.length;
 }

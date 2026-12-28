@@ -157,7 +157,11 @@ export function useAnalytics(): void {
         body: JSON.stringify({
           sessionId,
           path: pathname,
-          referrer: document.referrer || undefined,
+          // Drop the query string and fragment before the referrer leaves the
+          // browser. The server strips them too, but there is no reason for a
+          // reset token or an email address in someone else's URL to travel
+          // over the network at all.
+          referrer: trimReferrer(document.referrer),
         }),
         keepalive: true,
       }).catch(() => {});
@@ -238,4 +242,21 @@ export function useAnalytics(): void {
       window.removeEventListener("pagehide", finalize);
     };
   }, [flushDuration]);
+}
+
+/**
+ * Reduce a referrer to origin + pathname, or undefined when there is none.
+ * Mirrors sanitizeReferrer in src/lib/privacy.ts; the server applies the same
+ * reduction regardless, so this is belt-and-braces rather than the control.
+ */
+function trimReferrer(raw: string): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return undefined;
+    const path = u.pathname === "/" ? "" : u.pathname.replace(/\/$/, "");
+    return `${u.origin}${path}`;
+  } catch {
+    return undefined;
+  }
 }

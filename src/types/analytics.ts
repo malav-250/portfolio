@@ -4,7 +4,11 @@
 
 export interface Visitor {
   id: string;
-  ip: string;
+  // Daily-rotating HMAC of the client IP. Pseudonymous, not anonymous —
+  // see src/lib/privacy.ts. `ip` is retained only on rows written before
+  // the privacy migration and is never populated by new writes.
+  visitor_key: string | null;
+  ip: string | null;
   city: string | null;
   region: string | null;
   country: string | null;
@@ -39,9 +43,11 @@ export interface Event {
   occurred_at: string;
 }
 
-// IP enrichment result from IPinfo (or stub when token absent)
+// Coarse location result. Produced either from Vercel's edge headers
+// (default) or from IPinfo when explicitly enabled — see src/lib/geo.ts.
+// `org` is only ever non-null under the IPinfo source.
 export interface IpEnrichment {
-  ip: string;
+  ip?: string;
   city?: string | null;
   region?: string | null;
   country?: string | null;
@@ -51,7 +57,9 @@ export interface IpEnrichment {
 // Admin dashboard payload shapes
 export interface SessionRow {
   session_id: string;
-  ip: string;
+  // First 8 characters of the daily visitor key — enough to tell two
+  // concurrent sessions apart in the table, not enough to identify anyone.
+  visitor_ref: string | null;
   org: string | null;
   country: string | null;
   city: string | null;
