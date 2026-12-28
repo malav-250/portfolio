@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Github, Linkedin, Mail } from "lucide-react";
 import { personalInfo } from "@/data/portfolio";
 
@@ -15,6 +16,12 @@ export default function Footer() {
             &copy; {new Date().getFullYear()} Malav Gajera. Built with Next.js,
             Tailwind CSS &amp; Framer Motion.
           </p>
+          <Link
+            href="/privacy"
+            className="text-text-muted text-xs hover:text-accent transition-colors"
+          >
+            Privacy
+          </Link>
         </div>
         <div className="flex items-center gap-3">
           {[
