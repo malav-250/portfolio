@@ -4,8 +4,9 @@
 **Purpose of this doc:** full context transfer so a new Claude Code session can pick up
 without re-deriving anything. Read this first, then ask what to work on.
 
-**Last session ended:** Dec 23, 2026, mid-Stage-C (§11) — local changes applied and
-validated, nothing committed. **Four** posts
+**Last session ended:** Dec 28, 2026, end of the security/privacy/maintenance
+phase (**§13**) — changes applied, validated and **committed locally in seven
+commits, but NOT pushed and NOT deployed**. Production is still `2d2141f`. **Four** posts
 are live. Posts 1 and 2 were audited and corrected on Sept 9 (§4a, §4b); post 3,
 shipped Sept 18, is the write-up of those corrections and the source of the two
 standing rules in §3. **§4c explains the shared pattern and is the most useful
@@ -18,15 +19,34 @@ not status codes.
 rewrite in §10 changed 32 of 33 SHAs. If you are reading an older copy of this
 file, its SHAs no longer resolve; the mapping is preserved on disk (§10).
 
-**Start here next session:** the Stage C portfolio changes recorded in §11 are
-**applied locally and validated but NOT committed, pushed or deployed** — confirm
-with Malav before shipping them. Then **Stage D** (the `malav-250/malav-250`
-profile README and its stale `resume.pdf`), which is prepared but not authorized.
-After that, the **privacy work** — IP truncation or hashing, 90-day retention, a
-`/privacy` page, and deleting the Sept 9 probe row (§2a, §5a item 1); not started.
-Post 3's §06 can now get its concrete before/after — the résumé revision landed
-(§11), and the degree-title and Tatvasoft corrections are exactly the kind of
-artifact-vs-prose drift that section argues about.
+**Start here next session: read §13, then the deployment runbook at
+`C:\Users\malav\Downloads\Resume_project\PORTFOLIO-PRODUCTION-DEPLOYMENT-RUNBOOK.md`.**
+A large security, privacy and maintenance change is **committed locally across
+seven commits, but NOT pushed and NOT deployed** — the branch is ahead of
+`origin/main` and production is untouched. Two review packages sit outside the
+repo: `…\Resume_project\_portfolio_security-20261227-131237\` (implementation,
+`00-summary.md` first) and `…\Resume_project\_portfolio_readiness-20261228\`
+(production readiness, `00-FINAL-PRODUCTION-READINESS.md` first).
+
+**Deploying is not a one-step operation.** `migrations/002_privacy.sql` must run
+against the production database **before** the push, because the new code stops
+writing `ip` while that column is still `NOT NULL`. `ANALYTICS_IP_SALT` must be
+set in Vercel Production. `ADMIN_SECRET` must be rotated with or after the
+deploy, never before. The runbook has the order.
+
+Still blocked on Malav: **which LinkedIn URL is canonical**, and **whether to
+drop the raw `ip` column** (migration 004, deferred, never executed anywhere).
+Do not guess at either.
+
+Also still open: **Stage D** (the `malav-250/malav-250` profile README and its
+stale `resume.pdf`), prepared but not authorized. And post 3's §06 can get its
+concrete before/after — the résumé revision landed (§11), and the degree-title and
+Tatvasoft corrections are exactly the kind of artifact-vs-prose drift that section
+argues about.
+
+**The job-agent is PAUSED by Malav's instruction (Dec 27).** No discovery,
+tailoring, scoring, research, scheduling or applications. Do not delete it or undo
+any of its implementation — it is preserved for possible future use.
 
 **The master résumé is final (§11). Do not reopen résumé optimization or the
 flagship engineering audit.**
@@ -52,7 +72,7 @@ January 2027**. Every decision below was made against that goal — not against 
 | Vercel default | https://portfolio-pearl-two-32.vercel.app | Live |
 | Blog index | https://malavgajera.is-a.dev/blog | Live |
 | GitHub profile | https://github.com/malav-250 | Live |
-| Custom domain | https://malavgajera.com | **NXDOMAIN — not live** |
+| Custom domain | https://malavgajera.com | **NXDOMAIN — not live, and advertised nowhere (§13)** |
 
 **`malavgajera.com` does not resolve.** As of Sept 9, 2026, both A and NS queries
 against Google's public resolver (8.8.8.8) return `Non-existent domain`. An
@@ -103,13 +123,15 @@ Local working copy: `C:\Users\malav\Downloads\portfolio`
 /projects/[slug]        Case studies — 8 prerendered paths              (SSG)
 /blog                   Blog index                                      (static)
 /blog/[slug]            Blog posts (4 live)                             (SSG)
-/admin                  Analytics dashboard — secret-gated              (static shell)
+/privacy                Privacy notice — ADDED Dec 27, local only       (static)
+/admin                  Analytics dashboard — cookie-gated as of §13    (static shell)
 /api/track              Session init — creates visitor + session rows   (dynamic)
 /api/page-view          Records/dedupes a page view                     (dynamic)
 /api/event              Records an allowlisted event                    (dynamic)
 /api/session-end        Finalizes a session                             (dynamic)
 /api/track-duration     Updates dwell time + scroll depth               (dynamic)
-/api/admin/stats        Aggregated stats, ADMIN_SECRET-gated            (dynamic)
+/api/admin/stats        Aggregated stats, cookie-gated as of §13        (dynamic)
+/api/admin/session      Admin login/logout — ADDED Dec 27, local only   (dynamic)
 /resume.pdf             Resume download
 /robots.txt             Static
 /sitemap.xml            Auto-generated from data files
@@ -655,15 +677,15 @@ Nothing here is started. Post 2's defects (§5, above) come first next session.
 
 | # | Item | Notes |
 |---|---|---|
-| 1 | **Privacy** | Truncate or hash IP, 90-day retention, publish `/privacy`, delete the Sept 9 probe row. See §2a. |
-| 2 | **ADMIN_SECRET out of the query string** | It's logged in Vercel access logs on every `/admin` load. Cookie path is half-built (the route already reads `admin_secret`); needs `HttpOnly; Secure; SameSite=Strict`, a constant-time compare, and a rate limit — `/api/admin/stats` is currently brute-forceable unthrottled. |
-| 3 | **Rate limits on four unthrottled write routes** | Only `/api/track` is limited (10/min/IP). `/api/page-view`, `/api/event`, `/api/session-end`, `/api/track-duration` have none. Mint session UUIDs at 10/min, then hammer `page-view` with unbounded distinct `path` values → unbounded row growth. Also cap `event.metadata` size (currently uncapped JSONB). |
+| 1 | ~~**Privacy**~~ | **IMPLEMENTED LOCALLY 27 Dec 2026 — §13. Not deployed.** The Sept 9 probe row is still in production. Original item: truncate or hash IP, 90-day retention, publish `/privacy`, delete the Sept 9 probe row. See §2a. |
+| 2 | ~~**ADMIN_SECRET out of the query string**~~ | **IMPLEMENTED LOCALLY 27 Dec 2026 — §13. Not deployed.** Original item: it's logged in Vercel access logs on every `/admin` load. Cookie path is half-built (the route already reads `admin_secret`); needs `HttpOnly; Secure; SameSite=Strict`, a constant-time compare, and a rate limit — `/api/admin/stats` is currently brute-forceable unthrottled. |
+| 3 | ~~**Rate limits on four unthrottled write routes**~~ | **IMPLEMENTED LOCALLY 27 Dec 2026 — §13. Not deployed.** Original item: only `/api/track` is limited (10/min/IP). `/api/page-view`, `/api/event`, `/api/session-end`, `/api/track-duration` have none. Mint session UUIDs at 10/min, then hammer `page-view` with unbounded distinct `path` values → unbounded row growth. Also cap `event.metadata` size (currently uncapped JSONB). |
 | 4 | **`ssl: { rejectUnauthorized: false }`** | `src/lib/db.ts:40`. Looks like it disables cert verification in production, but on `pg` 8.20.0 it is **probably dead code** — see §9. Resolve which branch applies before touching it. |
-| 5 | **9 npm audit vulnerabilities** | 3 moderate, 5 high, 1 critical. Own commit — it's a lockfile change. |
-| 6 | **`/api/track` hard-fails 500** | Should degrade quietly; it's non-essential tracking. Same fail-soft argument as the Upstash path in `src/lib/rateLimit.ts`. |
+| 5 | ~~**9 npm audit vulnerabilities**~~ | **SUPERSEDED — the real baseline was 21 audit entries, not 9 (2 critical, 9 high). 21 → 4 locally, 27 Dec 2026, §13. Not deployed.** Original item said 3 moderate, 5 high, 1 critical. Own commit — it's a lockfile change. |
+| 6 | ~~**`/api/track` hard-fails 500**~~ | **IMPLEMENTED LOCALLY 27 Dec 2026 — §13. Not deployed.** Original item: should degrade quietly; it's non-essential tracking. Same fail-soft argument as the Upstash path in `src/lib/rateLimit.ts`. |
 | 7 | ~~**README "110+ APIs shipped, 99.9% uptime"**~~ | **CLOSED 23 Dec 2026 — the item was stale, not the claim.** A fresh clone of `malav-250/malav-250` at `616f153` has **0 hits** for "110+", "99.9", "uptime" and "APIs shipped"; README.md:22 is now `</a>`. The claims had already been removed. **99.9% uptime remains prohibited everywhere** until an observation window is documented. |
 | 8 | ~~**`portfolio.ts:702` "sub-500ms latency"**~~ | **CLOSED 23 Dec 2026.** `grep -rn "sub-500" src/` → 0 hits; line 702 is now a `github:` URL. The two surviving `500ms` strings are both defensible: the Tatvasoft bullet says `at p95 under 500ms` under load test, and the voice-agent case study's is a general statement about human turn-taking, not a claim about his work. |
-| 9 | **`malavgajera.com` NXDOMAIN** | See §1. Fix DNS or stop listing it. |
+| 9 | ~~**`malavgajera.com` NXDOMAIN**~~ | **CLOSED 27 Dec 2026 — the item was mis-stated.** Still NXDOMAIN (re-verified against 8.8.8.8, A and NS), but advertised **nowhere**: zero hits in `src/`, `public/`, the profile README, the GPU docs repo, the canonical `.tex`, and the published PDF's link annotations. The only occurrences are the lines in this file saying it is not live. See §13. |
 | 10 | **Git history authorship — CORRECTED, mostly closed** | ~~"All 19 pre-`6f87599` commits are grey on `malav-250`."~~ **That was wrong.** Those 19 commits are authored `gajera.ma@northeastern.edu`, which is linked to **`malavgajera250`** — Malav's own secondary GitHub account. They are not grey or unlinked; they resolve to a real account and show as 19 contributions in GitHub's contributors API. The repo therefore has **two** contributors, both Malav. Consolidating the two accounts into one would mean rewriting author emails on 19 commits — a separate decision, **not** approved, and deliberately declined on Dec 22, 2026. `user.email` is fixed going forward (`78475119+malav-250@users.noreply.github.com`, local and global) — **verify it before any commit.** |
 
 ---
@@ -784,8 +806,13 @@ PATH (§6a):
 npm ci && npm run build
 ```
 
-Expect a clean build with **23** pages prerendered, as of 23 Dec 2026 (4 blog posts,
-11 project paths). The count grows by one per blog post and one per project.
+Expect a clean build with **23** pages prerendered from committed `main` as of
+23 Dec 2026 (4 blog posts, 11 project paths) — or **24** with the uncommitted §13
+changes applied, which add `/privacy`. The count grows by one per blog post and
+one per project.
+
+Also, as of §13: `npm test` → 49 pass, 0 fail. `npm run lint` → 0 errors and 2
+**pre-existing** warnings. `npx tsc --noEmit` → 0 errors.
 
 ---
 
@@ -1084,6 +1111,177 @@ interface. `limitations` renders through the **existing** "05 — Next" section 
 rather than a case study) — no new component, no new CSS. `githubLabel` lets the
 GPU card read **Docs** instead of **Code**, because that repo publishes a
 write-up and no source.
+
+---
+
+## 13. Portfolio security, privacy and maintenance phase — Dec 27, 2026
+
+**Status: implemented, verified and COMMITTED LOCALLY on 28 Dec 2026. NOTHING IS
+PUSHED OR DEPLOYED.** Production still runs `2d2141f`, which has the raw-IP
+analytics and the URL-secret admin page. **No production security or privacy
+improvement is active**, and none will be until the deploy and migration 002 both
+complete. Do not describe any of this as live.
+
+Two review packages, both outside the repository:
+`…\Resume_project\_portfolio_security-20261227-131237\` (the implementation
+review — start at `00-summary.md`) and
+`…\Resume_project\_portfolio_readiness-20261228\` (the production-readiness
+review — start at `00-FINAL-PRODUCTION-READINESS.md`, then
+`11-proposed-commits.md`). The deployment procedure is
+`…\Resume_project\PORTFOLIO-PRODUCTION-DEPLOYMENT-RUNBOOK.md`.
+Backup: `_portfolio_backup-20261227-131237\`.
+
+### Two baseline facts that earlier notes got wrong
+
+- **There was no ESLint config file**, despite `eslint`, `eslint-config-next` and
+  a `"lint": "next lint"` script. On ESLint 9 that script could not pass
+  meaningfully. Any earlier "lint passes" claim about this repo was empty.
+  `eslint.config.mjs` now exists; the run is 0 errors, 2 **pre-existing**
+  warnings (`layout.tsx:134` custom font, `db.ts:14` unused disable directive).
+- **There were no tests and no test framework.** There are now 49, on Node 24's
+  built-in runner, with zero new dependencies.
+
+### What changed (local)
+
+| Area | Before → After |
+|---|---|
+| Visitor IP | Raw, indexed, indefinite → daily-rotating HMAC key; address discarded. **Pseudonymous, not anonymous** — say it that way. |
+| IPinfo `org` | Collected every new visitor → **not collected**; geo comes from Vercel edge headers. IPinfo is opt-in via `ANALYTICS_GEO_SOURCE`. |
+| Query strings | Stored in paths and referrers → stripped at `?`/`#`, client and server |
+| User-agent | Stored → not read |
+| Retention | Indefinite → 90 days, configurable. **Prune is manual; nothing schedules it.** |
+| `/privacy` | Did not exist → exists, footer-linked, in the sitemap, 24 prerendered pages (was 23) |
+| Admin secret | `?secret=` in the URL → signed `HttpOnly; Secure; SameSite=Strict` cookie, 12 h, constant-time compare. Query path **removed**, not deprecated. |
+| Admin unconfigured | Check skipped → **503, fails closed** |
+| Rate limits | 1 of 5 write routes → 5 of 5, plus both admin routes; 4 KB body cap, 1 KB metadata cap |
+| Analytics failure | 500 → 200 with `success:false` |
+| npm audit | **21** entries (2 critical, 9 high) → **4** (0 critical). `package.json` dependencies **unchanged** — lockfile only. `next` 15.5.14 → 15.5.31 closed all three criticals inside `^15`. |
+
+**The 4 remaining advisories, precisely.** npm reports 4 *entries* covering **5
+unique GHSAs** across two chains. Entry counts and advisory counts are not the
+same number; don't quote one as the other.
+
+| Package | Installed | Path | Severity | GHSAs |
+|---|---|---|---|---|
+| `postcss` | 8.4.31 | `node_modules/next/node_modules/postcss` | high | GHSA-qx2v-qp2m-jg93, GHSA-6g55-p6wh-862q, GHSA-fxqj-rqcc-2cmp, GHSA-r28c-9q8g-f849 |
+| `next` | 15.5.31 | `node_modules/next` | moderate | none of its own — flagged *via* the postcss above |
+| `katex` | 0.16.47 | `node_modules/katex` | low | GHSA-238p-pmpm-9mq7 |
+| `mermaid` | 11.17.2 | `node_modules/mermaid` | low | none of its own — flagged *via* katex |
+
+**`postcss` is not vendored.** It is an ordinary npm package installed twice:
+`node_modules/postcss` **8.5.35** (this project's own devDependency `^8.5.0` —
+clean, and what the Tailwind/Next build actually uses for our CSS) and a nested
+copy at 8.4.31 that exists only because `next` declares `"postcss": "8.4.31"` as
+an **exact** version, which cannot satisfy `^8.5.0` and so gets its own tree.
+There is no `next/dist/compiled/postcss`. An exact pin is a version constraint,
+not bundling — don't call it vendoring.
+
+That exact pin is also why `overrides` does not help: two forms were tried
+(`"$postcss"` and a literal `8.5.35`) and neither moved the nested copy.
+
+**Demonstrated exposure: none, on current evidence.** The postcss advisories need
+attacker-controlled CSS or an attacker-controlled `sourceMappingURL` at build
+time; all CSS here is repository-controlled and the build runs on commit. KaTeX
+is reachable **only** through mermaid — there is no `remark-math` or
+`rehype-katex`, `react-markdown` runs with exactly `[remarkGfm]` and
+`[rehypeHighlight]` (`BlogPostView.tsx:116-117`), and no `$$` math delimiter
+appears in any data file. Every renderer input is repository-controlled: blog
+bodies and diagram source live in `src/data/`, the only `dangerouslySetInnerHTML`
+calls are JSON-LD from those same files plus the mermaid SVG, and the admin page
+renders neither markdown nor mermaid. **No visitor-supplied content reaches a
+markdown, mermaid or katex renderer.** Installed-and-vulnerable is not the same
+as exposed; this is a reasoned assessment, not a dismissal.
+
+Both chains are fixable only by `next@16.5.3` / `mermaid@13.0.0` — **major
+migrations, deferred to a separate maintenance proposal, not this checkpoint.**
+
+**The in-memory rate limiter is per serverless instance.** Without Upstash it does
+not enforce a global rate. Never describe it as if it does.
+
+### Migrations — tested locally, NOT executed in production
+
+**Nothing has been run against the production database.** No production security
+or privacy improvement is active until the deploy completes; until then production
+still stores raw IPs.
+
+`002_privacy.sql` (additive, reversible) · `003_retention.sql` (installs the prune
+function; installing deletes nothing) · `004_drop_raw_ip.sql` (**IRREVERSIBLE** —
+drops the `ip` column; **deferred, not part of the publication set**). Ordering
+matters: **002 must run before the deploy**, because the new code stops writing
+`ip` while it is still `NOT NULL`.
+
+**001, 002 and 003 were executed on 28 Dec 2026 against a disposable local
+PostgreSQL 17.6 cluster** (`initdb`, port 54399, synthetic rows only, deleted
+afterwards). Scenarios that passed: fresh database 001→002→003; 002 over an
+existing schema holding three synthetic visitors aged 5/120/200 days, with every
+row and IP preserved; idempotent re-run of 002 and 003; rollback of 002; new-code
+INSERT rejected before 002 and accepted after; old-code INSERT still accepted
+after 002; `prune_analytics(90)` cascading correctly and `prune_analytics(0)`
+refused by its guard. **004 was never executed anywhere.**
+
+That run is also what found the blocker: the index expression in 002 was
+originally `(created_at::date)`, which PostgreSQL rejects because the
+`timestamptz → date` cast is STABLE, not IMMUTABLE. Corrected to
+`(created_at AT TIME ZONE 'UTC')::date`, and `upsertVisitorByKey` in
+`analytics-service.ts` was changed to match — the visitor key rotates on the UTC
+day, so a session-local comparison would disagree with it outside UTC.
+
+### Blocked on Malav
+
+1. **Which LinkedIn URL is canonical.** `portfolio.ts:7` and `layout.tsx:102` say
+   `www.linkedin.com/in/malav-gajera-884003202/`; the résumé and GitHub profile say
+   `linkedin.com/in/malavgajera`. Probes: **999** (LinkedIn anti-bot) on both `www`
+   forms, **200** on the apex form which was a `Checking your browser - reCAPTCHA`
+   interstitial. **Ownership cannot be established from an unauthenticated probe.**
+   Not changed. Do not guess.
+2. **`ADMIN_SECRET` rotation.** It was written into Vercel access logs on every
+   `/admin` load for the life of the old page. Treat it as exposed. Procedure in
+   `05-admin-authentication.md`; rotate **after or with** the deploy, not before.
+3. **Whether to drop the `ip` column.**
+
+### Closed this phase
+
+- **§5a item 1 (privacy)** — implemented locally; production steps remain.
+- **§5a item 2 (ADMIN_SECRET in query string)** — implemented locally.
+- **§5a item 3 (unthrottled write routes)** — implemented locally.
+- **§5a item 5 (npm audit)** — 21 → 4 locally.
+- **§5a item 6 (`/api/track` hard-fails 500)** — fails soft locally.
+- **§5a item 9 (`malavgajera.com`)** — **CLOSED, and the item was mis-stated.** The
+  domain is still NXDOMAIN (re-verified 27 Dec 2026 against 8.8.8.8, both A and NS),
+  but it is **advertised nowhere**: zero hits in `src/`, `public/`, the profile
+  README, the GPU docs repo, the canonical `.tex`, and the published PDF's eight
+  link annotations. The only three occurrences anywhere are the lines in this file
+  that already describe it as not live. Nothing to fix.
+
+### Still open
+
+- **§5a item 4** — `db.ts:40` `ssl: { rejectUnauthorized: false }`. Unresolved; the
+  live `DATABASE_URL` was not inspected. `.env.example` now recommends
+  `sslmode=verify-full`, which pins safe behaviour across a future `pg` 9 bump.
+- The **Sept 9, 2026 probe row** is still in production. Deleting it is a production
+  database modification and was out of scope.
+
+### AI-Powered-Audio-Summarizer-main credential review (read-only)
+
+**No credential is detectable in that public repo's current source or in any
+revision of its complete 9-commit history.** All four tracked files are present in
+every commit — no `.env` was ever committed and removed. Every revision of
+`main2.py` scanned clean against twelve credential patterns; the only outbound host
+in any revision is `localhost` (Ollama + whisper.cpp), and there is no `os.environ`,
+`getenv` or `dotenv` usage at all.
+
+**Caveat:** the original finding's wording could not be retrieved — it is in no
+private report, and extracting it from the old transcript was blocked as a
+credential-exposure risk, correctly, and not retried. So this confirms the repo is
+clean; it does not identify what the original finding named. If Malav recalls a real
+key ever being in that project, **rotate it regardless.** Minor hygiene gap, not
+fixed (out of scope): its `.gitignore` ignores `.env/` the directory, not `.env` the
+file.
+
+### Local-only artifact to remove after review
+
+`portfolio/.env.local` holds **dummy** `ADMIN_SECRET` and `ANALYTICS_IP_SALT` values
+used for the auth test. Gitignored via `.gitignore:30`. Delete it when done.
 
 ---
 
