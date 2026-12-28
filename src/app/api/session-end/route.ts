@@ -1,41 +1,30 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { sessionEndSchema } from "@/lib/validators";
 import { endSession } from "@/lib/analytics-service";
+import { guard, isFailure, invalidInput, logFailure } from "@/lib/apiGuard";
 
 // Finalizes a session. Sent via navigator.sendBeacon on tab hidden/unload.
 // `is_bounce` is computed in the DB layer based on page count + duration.
+//
+// A session ends more than once in practice — every tab-hide fires this, and
+// a reader switching away and back repeatedly is normal — so the limit allows
+// for that while still bounding a caller that mints identifiers in a loop.
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const g = await guard(req, { name: "session-end", limit: 30, windowMs: 60_000 });
+  if (isFailure(g)) return g.response;
+
+  const parsed = sessionEndSchema.safeParse(g.body);
+  if (!parsed.success) return invalidInput();
+
   try {
-    const text = await req.text();
-    const body = text ? safeJsonParse(text) : {};
-    const parsed = sessionEndSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { success: false, error: "invalid_input" },
-        { status: 400 }
-      );
-    }
-
     await endSession(parsed.data.sessionId, parsed.data.durationSeconds);
-
     return NextResponse.json({ success: true });
   } catch (err) {
-    console.error("[/api/session-end]", err);
-    return NextResponse.json(
-      { success: false, error: "internal_error" },
-      { status: 500 }
-    );
-  }
-}
-
-function safeJsonParse(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return {};
+    logFailure("/api/session-end", err);
+    return NextResponse.json({ success: false, error: "analytics_unavailable" });
   }
 }
